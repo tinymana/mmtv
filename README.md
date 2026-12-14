@@ -13,13 +13,13 @@ The plan, costs and research live in the feasibility doc: *AIM TV technical feas
 | Part | Folder | State |
 | --- | --- | --- |
 | Playout page: schedule, overlays, failover, stand-by slate | `playout/` | Working with test clips |
-| Database schema and show list | `db/` | Written, not yet applied to Supabase |
+| Database schema and show list | `db/` | Live in Supabase project `aim-tv` (tiny-mana-studios, US West) |
+| Website at watchaim.live | `index.html` (repo root, GitHub Pages) | Landing page; show list read from Supabase |
 | Studio (VJ sets, puppet performances) | `studio/` | Unmodified fork of yourweather.live, to adapt |
 | Voice server (Chatterbox) | `workers/voice/` | Unmodified fork of yourweather.live, to adapt |
 | Music and video workers | `workers/music/`, `workers/video/` | Planned |
 | Executive producer | `producer/` | Planned |
 | Master Control | `control/` | Planned |
-| Website | `site/` | Planned |
 
 ## Try the playout page
 
@@ -62,7 +62,7 @@ Same as yourweather.live: in OBS, add a **Browser** source (or a Window Capture 
 ## Repository layout
 
 ```
-site/            public website (planned)
+index.html       public website at watchaim.live (GitHub Pages from the repo root; CNAME file)
 studio/          VJ sets and puppet performance renderer (fork of yourweather.live/studio)
 playout/         24/7 playout page, local server, schedule and emergency lists
 producer/        executive producer: schedule builder, rotation, job queue, budgets (planned)

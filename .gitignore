@@ -1,0 +1,24 @@
+# Media stays out of git (generation PC drive + cloud backup)
+playout/media/
+*.mp4
+*.mov
+*.wav
+*.mp3
+*.glb
+*.blend
+*.blend1
+
+# Local settings and secrets
+playout/config.js
+.env
+.env.*
+
+# Python / Node
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db

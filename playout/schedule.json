@@ -1,0 +1,13 @@
+{
+  "note": "Phase 1 test playlist. The playout page plays these in order, loops, and re-reads this file at the end of each loop. Files are relative to playout/media/. Make the test clips with: python tools/make_test_media.py",
+  "items": [
+    { "type": "bumper",  "file": "test-id.mp4", "show": "AIM TV" },
+    { "type": "segment", "file": "test-vj-1.mp4", "show": "AIM TV Morning Mix", "host": "VJ (to be cast)", "title": "Good morning, felt fans" },
+    { "type": "video",   "file": "test-video-1.mp4", "show": "AIM TV Morning Mix", "artist": "Velvet Static", "title": "Neon Heartbreak", "album": "Channel Surfing", "label": "Fuzzbox Records", "year": 2026 },
+    { "type": "video",   "file": "test-video-2.mp4", "show": "AIM TV Morning Mix", "artist": "DJ Lint", "title": "Static Cling", "album": "Felt Tip", "label": "Pocket Lint Music", "year": 2026 },
+    { "type": "video",   "file": "test-video-3.mp4", "show": "World Premiere", "artist": "The Seam Rippers", "title": "Stuffing Comes Out", "album": "Loose Threads", "label": "Fuzzbox Records", "year": 2026, "premiere": true },
+    { "type": "bumper",  "file": "test-id.mp4", "show": "AIM TV" },
+    { "type": "video",   "file": "test-video-4.mp4", "show": "Country Fried", "artist": "Dusty Buttons", "title": "Two-Step in Felt Boots", "album": "Barnyard Fuzz", "label": "Hayloft Sound", "year": 2026 },
+    { "type": "video",   "file": "test-video-5.mp4", "show": "Midnight AIM", "artist": "Synthia Pixel", "title": "Afterglow Arcade", "album": "Night Drive", "label": "Neon Felt", "year": 2026 }
+  ]
+}

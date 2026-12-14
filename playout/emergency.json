@@ -1,0 +1,6 @@
+{
+  "note": "Plays when the main schedule fails three times in a row. Keep these files on the broadcast PC's own disk and never delete them.",
+  "items": [
+    { "type": "bumper", "file": "emergency-loop.mp4", "show": "AIM TV" }
+  ]
+}

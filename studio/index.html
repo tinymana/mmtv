@@ -1,0 +1,1523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>yourweather.live studio</title>
+<meta name="claude:search" content="The yourweather.live studio: a 24/7 AI-run weather network broadcast page: a 3D news studio where two animated comedic anchors read live global forecasts with spoken voices, captions, a spinning globe, a forecast card and a scrolling ticker. Built at 1920x1080 for streaming to YouTube Live through OBS. Similar to a cable weather channel, but with cartoon anchors and jokes.">
+<link rel="icon" type="image/png" href="../assets/favicon.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--sky:#0b4f7a;--deep:#062b45;--coral:#ff6b4a;--sun:#ffd25a;--ink:#fff;--a:#ff6b4a;--b:#36c5f0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--ink);font:500 16px/1.4 Barlow,system-ui,sans-serif}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform:translate(-50%,-50%) scale(var(--s,.3));transform-origin:center;overflow:hidden;background:var(--deep)}
+#gl{position:absolute;inset:0;width:1920px;height:1080px;display:block}
+.cond{font-family:"Barlow Condensed",sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="stage">
+<canvas id="gl" width="1920" height="1080"></canvas>
+<div id="curtain" style="position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;background:radial-gradient(circle at 50% 40%,#0e5a8a,#03192b 70%);transition:opacity .8s"><img src="../assets/logo-600.png" alt="yourweather.live" style="width:520px"><div id="curtainmsg" style="font:700 44px/1 'Barlow Condensed',sans-serif;color:#fff;letter-spacing:.04em">Setting up the studio…</div></div>
+
+<style>
+#bug{position:absolute;left:44px;top:30px;display:flex;align-items:center;gap:16px}
+#bug .name{font:800 46px/1 "Barlow Condensed";letter-spacing:.5px}
+#bug .sub{font:600 21px/1 "Barlow Condensed";opacity:.85;margin-top:4px}
+.live{background:#e3201b;font:800 22px/1 "Barlow Condensed";padding:7px 12px 6px;border-radius:4px;display:flex;gap:8px;align-items:center}
+.live i{width:11px;height:11px;border-radius:50%;background:#fff;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.2}}
+#clock{position:absolute;right:56px;top:44px;text-align:right;font:700 30px/1.1 "Barlow Condensed"}
+#clock small{display:block;font-size:20px;opacity:.8;font-weight:600}
+#demo{position:absolute;right:56px;top:112px;background:#000a;border:1px solid #fff6;font:600 17px/1 "Barlow Condensed";padding:6px 10px;border-radius:4px;display:none}
+</style>
+<div id="bug"><img src="../assets/logo-600.png" alt="Your Weather Live" style="height:150px;width:auto;display:block;filter:drop-shadow(0 6px 16px #0007)"></div>
+<div id="clock"><span id="utc">--:--</span> UTC<small id="localt"></small></div>
+<div id="demo">Demo data — live weather loads outside the preview</div>
+
+<style>
+#card{position:absolute;right:56px;top:168px;width:500px;background:linear-gradient(160deg,#0e6aa5ee,#073a5fee);border-radius:18px;padding:26px 30px 22px;box-shadow:0 20px 60px #0008;border-top:6px solid var(--sun);transition:opacity .4s,transform .4s}
+#card.swap{opacity:0;transform:translateX(30px)}
+#cCity{font:800 54px/1 "Barlow Condensed";display:block}
+#cCountry{font:600 24px/1.2 "Barlow Condensed";opacity:.8}
+#cTime{font:600 20px/1.2 "Barlow Condensed";opacity:.75;margin-top:2px}
+.now{display:flex;align-items:center;gap:18px;margin:14px 0 4px}
+#cTemp{font:800 104px/.9 "Barlow Condensed"}
+#cF{font:600 28px/1 "Barlow Condensed";opacity:.85}
+#cDesc{font:700 30px/1.1 "Barlow Condensed";color:var(--sun)}
+.meta{display:flex;gap:26px;font:600 21px/1 "Barlow Condensed";opacity:.9;margin:14px 0 18px}
+.meta b{font-weight:800}
+#days{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;border-top:1px solid #fff3;padding-top:14px;text-align:center}
+#days div{font:700 19px/1.15 "Barlow Condensed"}
+#days span{display:block;font-weight:600;opacity:.75}
+</style>
+<div id="card">
+  <span id="cCity">—</span><span id="cCountry"></span>
+  <div id="cTime"></div>
+  <div class="now"><div id="cIcon"></div><div><div id="cTemp"></div><div id="cF"></div></div></div>
+  <div id="cDesc"></div>
+  <div class="meta"><span>Wind <b id="cWind"></b></span><span>Humidity <b id="cHum"></b></span></div>
+  <div id="days"></div>
+</div>
+
+<style>
+#lt{position:absolute;left:56px;bottom:100px;width:1180px;transition:opacity .25s}
+#lt.off{opacity:0}
+#who{display:inline-block;font:800 28px/1 "Barlow Condensed";padding:9px 18px 8px;border-radius:6px 6px 0 0;background:var(--a)}
+#cap{background:#041c2ee8;border-left:8px solid var(--a);padding:16px 24px;font:600 34px/1.25 Barlow,sans-serif;min-height:72px}
+#tick{position:absolute;left:0;right:0;bottom:0;height:66px;background:var(--coral);display:flex;align-items:center;overflow:hidden}
+#tick .lab{flex:none;background:#fff;color:#c2361a;height:100%;display:flex;align-items:center;padding:0 22px;font:800 28px/1 "Barlow Condensed";z-index:1}
+#tick .run{white-space:nowrap;font:700 28px/1 "Barlow Condensed";animation:mq var(--d,120s) linear infinite;padding-left:30px}
+#tick .run b{font-weight:800}
+#tick .run em{font-style:normal;opacity:.6;margin:0 20px}
+@keyframes mq{to{transform:translateX(-50%)}}
+</style>
+
+<style>
+#bug,#clock,#demo{z-index:3}#lt,#tick,#mute{z-index:4}
+#gfx{position:absolute;inset:0;z-index:2;background:radial-gradient(circle at 30% 20%,#0e6aa5,#041c2e 70%);opacity:0;pointer-events:none;transition:opacity .45s}
+#gfx.on{opacity:1}
+#gfx .band{position:absolute;left:330px;top:40px;right:330px;display:flex;align-items:center;justify-content:center;gap:16px}
+#gfx .band b{font:800 64px/1 "Barlow Condensed";color:var(--sun);text-shadow:0 4px 0 #b3401f,0 8px 24px #0009;letter-spacing:1px;transform:skewX(-8deg);white-space:nowrap}
+#gfx .band small{font:700 26px/1 "Barlow Condensed";background:#e3201b;padding:6px 10px;border-radius:4px}
+.gp{position:absolute;left:56px;right:56px;top:205px;bottom:255px;display:none}
+.gp.on{display:block}
+#radar{border-radius:18px;overflow:hidden}
+#rmap{position:absolute;inset:0;border-radius:18px;overflow:hidden;background:#0a1a2a;border:4px solid #36c5f0;box-shadow:0 0 0 6px #04203588,0 20px 60px #000a}
+#rmap .darkmap{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.6)}
+#rmap .leaflet-control-attribution{font-size:13px;background:#0008;color:#ccd}
+#rmap .leaflet-control-attribution a{color:#fff}
+#sweep{position:absolute;left:50%;top:50%;width:1300px;height:1300px;margin:-650px 0 0 -650px;border-radius:50%;background:conic-gradient(from 0deg,#36f08a00 0deg,#36f08a00 300deg,#36f08a55 355deg,#9fffc8aa 360deg);animation:sw 4s linear infinite;pointer-events:none;mix-blend-mode:screen;z-index:500}
+@keyframes sw{to{transform:rotate(360deg)}}
+#rlabel{position:absolute;left:24px;top:20px;z-index:600;background:#041c2ee8;border-left:8px solid var(--coral);padding:12px 18px;font:800 40px/1 "Barlow Condensed"}
+#rlabel small{display:block;font:600 22px/1.3 "Barlow Condensed";opacity:.8}
+#rtime2{position:absolute;right:24px;top:20px;z-index:600;background:#041c2ee8;padding:12px 16px;font:700 28px/1 "Barlow Condensed"}
+#rnone{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font:700 36px/1.3 "Barlow Condensed";text-align:center;z-index:550;background:radial-gradient(circle,#0f3550,#06192a)}
+#chart svg{width:100%;height:100%;overflow:visible}
+.rk{display:grid;grid-template-columns:1fr 1fr;gap:40px;height:100%}
+.rk h3{font:800 54px/1 "Barlow Condensed";margin:0 0 20px}
+.rr{display:grid;grid-template-columns:220px minmax(0,1fr) 120px;align-items:center;gap:16px;margin:0 0 22px;font:700 40px/1 "Barlow Condensed"}
+.rr i{display:block;height:58px;border-radius:0 12px 12px 0}
+.rr span:last-child{text-align:right}
+#fact .fc{height:100%;display:grid;grid-template-columns:330px minmax(0,1fr);gap:50px;align-items:center;background:#041c2ecc;border-radius:24px;border:4px solid var(--sun);padding:40px 60px}
+#fact .lab{font:800 34px/1 "Barlow Condensed";color:var(--sun);margin-bottom:16px}
+#fact .tx{font:600 52px/1.2 Barlow,sans-serif}
+</style>
+<div id="gfx">
+  <div class="band"><img id="glogo" src="../assets/doppler9000.png" alt="Doppler 9000" style="height:118px;width:auto;display:none;filter:drop-shadow(0 6px 18px #000a)"><b id="gtitle">DOPPLER 9000</b><small>LIVE</small></div>
+  <div class="gp" id="radar"><div id="rmap"></div><div id="rnone">Live radar appears on the hosted site</div><div id="sweep"></div><div id="rlabel"></div><div id="rtime2"></div></div>
+  <div class="gp" id="chart"></div>
+  <div class="gp" id="rank"></div>
+  <div class="gp" id="fact"></div>
+  <div class="gp" id="gcard"></div>
+  <div class="gp" id="travel"></div>
+  <div class="gp" id="socal"></div>
+</div>
+<style>
+#breaking{position:absolute;left:0;right:0;top:0;z-index:5;pointer-events:none;display:none}
+#breaking.on{display:block}
+#breaking .bar{background:#d0140f;height:96px;display:flex;align-items:center;gap:24px;padding:0 40px 0 520px;box-shadow:0 8px 30px #000a;animation:bk 1s steps(2) infinite}
+#breaking b{font:800 60px/1 "Barlow Condensed";letter-spacing:2px}
+#breaking span{font:700 38px/1 "Barlow Condensed"}
+@keyframes bk{50%{background:#8f0b08}}
+#gcard .fc,#travel .fc{height:100%;display:grid;grid-template-columns:440px minmax(0,1fr);gap:50px;align-items:center;background:#041c2ecc;border-radius:24px;border:4px solid var(--sun);padding:40px 60px}
+#gcard .big{font:800 170px/.9 "Barlow Condensed";color:var(--sun);text-align:center}
+#gcard .big small{display:block;font:700 40px/1 "Barlow Condensed";color:#fff;margin-top:12px}
+#gcard .lab{font:800 34px/1 "Barlow Condensed";color:var(--sun);margin-bottom:16px}
+#gcard .tx{font:600 48px/1.25 Barlow,sans-serif;white-space:pre-line}
+#socal .sc{height:100%;display:grid;grid-template-columns:1fr 1fr;gap:14px 40px;align-content:center;background:#041c2ecc;border-radius:24px;border:4px solid var(--sun);padding:30px 50px}
+#socal .r{display:grid;grid-template-columns:56px 110px minmax(0,1fr) 100px;align-items:center;gap:14px;font:700 40px/1 "Barlow Condensed"}
+#socal .z{font:700 22px/1 "Barlow Condensed";color:var(--sun);text-transform:uppercase}
+#socal .r b{text-align:right}
+#travel .tv{height:100%;display:grid;grid-template-columns:1fr 1fr;gap:40px}
+#travel .col{border-radius:24px;padding:36px 44px;display:flex;flex-direction:column;justify-content:center;gap:10px}
+#travel .go{background:linear-gradient(160deg,#1f9d55,#0b5d33);border:4px solid #8ff0b4}
+#travel .no{background:linear-gradient(160deg,#c62a12,#6e1306);border:4px solid #ffb09c}
+#travel h3{font:800 60px/1 "Barlow Condensed";margin:0}
+#travel .city{font:800 96px/1 "Barlow Condensed"}
+#travel .wx{display:flex;align-items:center;gap:18px;font:700 44px/1 "Barlow Condensed"}
+</style>
+<div id="breaking"><div class="bar"><b>BREAKING WEATHER</b><span id="bktx"></span></div></div>
+<div id="lt" class="off"><div id="who">BARRY METRIC</div><div id="cap"></div></div>
+<div id="tick"><div class="lab">AROUND THE WORLD</div><div class="run" id="run"></div></div>
+
+<style>
+#start{position:absolute;inset:0;background:radial-gradient(circle at 50% 40%,#0e6aa5,#031726);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;text-align:center;z-index:5}
+#start h1{font:800 120px/1 "Barlow Condensed";margin:0}
+#start p{font:500 30px/1.4 Barlow;margin:0;opacity:.85;max-width:1100px}
+#go{font:800 52px/1 "Barlow Condensed";background:var(--coral);color:#fff;border:0;border-radius:14px;padding:24px 70px;cursor:pointer}
+#go:focus-visible{outline:4px solid #fff;outline-offset:4px}
+#status,#vstatus{font:600 26px/1 "Barlow Condensed";opacity:.8}
+.units{display:flex;background:#ffffff22;border-radius:30px;padding:5px}
+.units button{font:800 30px/1 "Barlow Condensed";border:0;background:none;color:#fff;padding:12px 30px;border-radius:24px;cursor:pointer}
+.units button[aria-pressed=true]{background:#fff;color:#0b4f7a}
+.vpick{display:grid;grid-template-columns:auto auto auto;gap:10px 18px;align-items:center;font:600 24px/1 "Barlow Condensed";background:#ffffff14;border-radius:16px;padding:14px 20px}
+.vpick select{font:600 22px/1 "Barlow Condensed";padding:6px 8px;border-radius:8px;border:0;margin-left:8px}
+.vpick input{width:160px;vertical-align:middle;margin-left:8px}
+.vpick button{font:700 22px/1 "Barlow Condensed";border:0;border-radius:18px;padding:8px 16px;background:#fff;color:#0b4f7a;cursor:pointer}
+#mute{position:absolute;right:56px;bottom:84px;font:700 20px/1 "Barlow Condensed";background:#000a;color:#fff;border:1px solid #fff5;border-radius:6px;padding:10px 14px;cursor:pointer;opacity:.5}
+#mute:hover{opacity:1}
+</style>
+<div id="start">
+  <img src="../assets/logo-1200.png" alt="Your Weather Live" style="width:820px;height:auto">
+  <p>A 24/7 weather network run entirely by AI puppet anchors. Press Go Live to start the broadcast with sound.</p>
+  <div class="units" role="group" aria-label="Temperature units"><button id="uF">°F</button><button id="uC">°C</button></div>
+  <div class="vpick">
+    <label>Gus voice <select id="vA"></select></label><label>pitch <input id="pA" type="range" min="0.8" max="1.2" step="0.01"></label><button id="tA">Test</button>
+    <label>June voice <select id="vB"></select></label><label>pitch <input id="pB" type="range" min="0.8" max="1.2" step="0.01"></label><button id="tB">Test</button>
+  </div>
+  <div><button id="locbtn" style="font:700 24px/1 'Barlow Condensed';border:0;border-radius:20px;padding:10px 18px;background:#ffffff26;color:#fff;cursor:pointer">Add my local forecast</button> <span id="locst" style="font:600 22px/1 'Barlow Condensed';opacity:.8"></span></div>
+  <button id="go">GO LIVE</button>
+  <div id="status">Loading world weather…</div>
+  <div id="vstatus">Loading anchor voices…</div>
+  <div id="build" style="font:600 18px/1 'Barlow Condensed';opacity:.5">Build 2026-12-13 · 29</div>
+  <div id="setstatus" style="font:600 26px/1 'Barlow Condensed';opacity:.8">Loading studio set…</div>
+</div>
+<button id="mute">Sound on</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const fit=()=>document.documentElement.style.setProperty('--s',Math.min(innerWidth/1920,innerHeight/1080));
+addEventListener('resize',fit);fit();
+
+/* ---------- cities ---------- */
+const CITIES=[
+["Los Angeles","United States",34.05,-118.24],["New York","United States",40.71,-74.01],["Anchorage","United States",61.22,-149.9],["Honolulu","United States",21.31,-157.86],
+["Toronto","Canada",43.65,-79.38],["Mexico City","Mexico",19.43,-99.13],["Lima","Peru",-12.05,-77.04],["São Paulo","Brazil",-23.55,-46.63],
+["Buenos Aires","Argentina",-34.6,-58.38],["Ushuaia","Argentina",-54.8,-68.3],["Reykjavík","Iceland",64.15,-21.94],["London","United Kingdom",51.51,-0.13],
+["Paris","France",48.86,2.35],["Madrid","Spain",40.42,-3.7],["Rome","Italy",41.9,12.5],["Berlin","Germany",52.52,13.41],
+["Moscow","Russia",55.76,37.62],["Cairo","Egypt",30.04,31.24],["Lagos","Nigeria",6.52,3.38],["Nairobi","Kenya",-1.29,36.82],
+["Cape Town","South Africa",-33.92,18.42],["Dubai","United Arab Emirates",25.2,55.27],["Mumbai","India",19.08,72.88],["Bangkok","Thailand",13.76,100.5],
+["Singapore","Singapore",1.35,103.82],["Beijing","China",39.9,116.4],["Seoul","South Korea",37.57,126.98],["Tokyo","Japan",35.68,139.69],
+["Sydney","Australia",-33.87,151.21],["Auckland","New Zealand",-36.85,174.76],["Yakutsk","Russia",62.03,129.73],
+["Chicago","United States",41.88,-87.63],["Miami","United States",25.76,-80.19],["Denver","United States",39.74,-104.99],["Phoenix","United States",33.45,-112.07],
+["Seattle","United States",47.61,-122.33],["New Orleans","United States",29.95,-90.07],["Las Vegas","United States",36.17,-115.14],["Boston","United States",42.36,-71.06],
+["Dallas","United States",32.78,-96.8],["Atlanta","United States",33.75,-84.39],["Minneapolis","United States",44.98,-93.27],["San Francisco","United States",37.77,-122.42],
+["Fairbanks","United States",64.84,-147.72],["Nashville","United States",36.16,-86.78],["Death Valley","United States",36.46,-116.87],["Mount Washington","United States",44.27,-71.3],
+["Vancouver","Canada",49.28,-123.12],["Montreal","Canada",45.5,-73.57],["Winnipeg","Canada",49.9,-97.14],["Havana","Cuba",23.11,-82.37],["Cancún","Mexico",21.16,-86.85],
+["San Juan","Puerto Rico",18.47,-66.11],["Kingston","Jamaica",17.97,-76.79],["Panama City","Panama",8.98,-79.52],["Bogotá","Colombia",4.71,-74.07],["Quito","Ecuador",-0.18,-78.47],
+["La Paz","Bolivia",-16.5,-68.15],["Rio de Janeiro","Brazil",-22.91,-43.17],["Santiago","Chile",-33.45,-70.67],["Dublin","Ireland",53.35,-6.26],["Edinburgh","United Kingdom",55.95,-3.19],
+["Amsterdam","Netherlands",52.37,4.9],["Lisbon","Portugal",38.72,-9.14],["Barcelona","Spain",41.39,2.17],["Zurich","Switzerland",47.38,8.54],["Vienna","Austria",48.21,16.37],
+["Prague","Czechia",50.08,14.44],["Warsaw","Poland",52.23,21.01],["Copenhagen","Denmark",55.68,12.57],["Oslo","Norway",59.91,10.75],["Stockholm","Sweden",59.33,18.07],
+["Helsinki","Finland",60.17,24.94],["Tromsø","Norway",69.65,18.96],["Longyearbyen","Svalbard",78.22,15.65],["Athens","Greece",37.98,23.73],["Istanbul","Turkey",41.01,28.98],
+["Kyiv","Ukraine",50.45,30.52],["Marrakech","Morocco",31.63,-7.99],["Dakar","Senegal",14.72,-17.47],["Accra","Ghana",5.6,-0.19],["Kinshasa","DR Congo",-4.44,15.27],
+["Addis Ababa","Ethiopia",9.03,38.74],["Johannesburg","South Africa",-26.2,28.05],["Antananarivo","Madagascar",-18.88,47.51],["Tel Aviv","Israel",32.09,34.78],
+["Riyadh","Saudi Arabia",24.71,46.68],["Kuwait City","Kuwait",29.38,47.99],["Doha","Qatar",25.29,51.53],["Tehran","Iran",35.69,51.39],["Karachi","Pakistan",24.86,67.0],
+["Delhi","India",28.61,77.21],["Kolkata","India",22.57,88.36],["Kathmandu","Nepal",27.72,85.32],["Dhaka","Bangladesh",23.81,90.41],["Almaty","Kazakhstan",43.24,76.95],
+["Novosibirsk","Russia",55.03,82.92],["Ulaanbaatar","Mongolia",47.89,106.91],["Hanoi","Vietnam",21.03,105.85],["Ho Chi Minh City","Vietnam",10.82,106.63],
+["Kuala Lumpur","Malaysia",3.14,101.69],["Jakarta","Indonesia",-6.21,106.85],["Bali","Indonesia",-8.65,115.22],["Manila","Philippines",14.6,120.98],
+["Hong Kong","China",22.32,114.17],["Shanghai","China",31.23,121.47],["Taipei","Taiwan",25.03,121.57],["Osaka","Japan",34.69,135.5],["Sapporo","Japan",43.06,141.35],
+["Darwin","Australia",-12.46,130.84],["Perth","Australia",-31.95,115.86],["Brisbane","Australia",-27.47,153.03],["Melbourne","Australia",-37.81,144.96],
+["Queenstown","New Zealand",-45.03,168.66],["Suva","Fiji",-18.14,178.44],["Papeete","Tahiti",-17.54,-149.57],["McMurdo Station","Antarctica",-77.85,166.67],
+].map(([name,country,lat,lon])=>({name,country,lat,lon}));
+
+/* ---------- weather ---------- */
+const WMO={0:"Clear skies",1:"Mostly clear",2:"Partly cloudy",3:"Overcast",45:"Fog",48:"Freezing fog",51:"Light drizzle",53:"Drizzle",55:"Heavy drizzle",56:"Freezing drizzle",57:"Freezing drizzle",61:"Light rain",63:"Rain",65:"Heavy rain",66:"Freezing rain",67:"Freezing rain",71:"Light snow",73:"Snow",75:"Heavy snow",77:"Snow grains",80:"Rain showers",81:"Rain showers",82:"Violent downpours",85:"Snow showers",86:"Heavy snow showers",95:"Thunderstorms",96:"Storms with hail",99:"Storms with hail"};
+const cat=c=>c<=1?'clear':c==2?'partly':c==3?'cloud':c<=48?'fog':c<=67||(c>=80&&c<=82)?'rain':c<=86?'snow':'storm';
+const toF=c=>Math.round(c*9/5+32);
+const OPTS=new Set(location.hash.slice(1).split(/[&,]/));
+const IOS_DEV=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let UF=(()=>{if(OPTS.has('celsius'))return false;if(OPTS.has('fahrenheit'))return true;try{return localStorage.getItem('ywl-unit')!=='C'}catch(e){return true}})();
+const U=c=>UF?toF(c):Math.round(c),UL=()=>UF?'°F':'°C';
+const windSay=c=>UF?`${Math.round(c.wind*.621)} miles an hour`:`${c.wind} kilometers an hour`;
+let demo=false;
+
+const SOCAL=[["Malibu","beach",34.03,-118.78],["Santa Barbara","beach",34.42,-119.70],["Long Beach","beach",33.77,-118.19],["San Diego","beach",32.72,-117.16],["Downtown LA","basin",34.05,-118.24],["Anaheim","basin",33.84,-117.91],["Riverside","inland",33.95,-117.40],["Palm Springs","desert",33.83,-116.55],["Big Bear Lake","mountains",34.24,-116.91]].map(([name,zone,lat,lon])=>({name,zone,lat,lon,country:'Southern California'}));
+let LOCAL=null;
+const fillCity=(c,d)=>{c.t=Math.round(d.current.temperature_2m);c.code=d.current.weather_code;c.wind=Math.round(d.current.wind_speed_10m);c.hum=d.current.relative_humidity_2m;c.day=d.current.is_day;c.off=d.utc_offset_seconds;
+  c.daily=d.daily.time.map((tm,k)=>({tm,code:d.daily.weather_code[k],hi:Math.round(d.daily.temperature_2m_max[k]),lo:Math.round(d.daily.temperature_2m_min[k]),pop:d.daily.precipitation_probability_max[k]||0}))};
+const OM=(lats,lons)=>`https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=5`;
+async function loadSoCal(){
+  try{const r=await fetch(OM(SOCAL.map(c=>c.lat).join(','),SOCAL.map(c=>c.lon).join(',')));if(!r.ok)throw 0;const j=await r.json();(Array.isArray(j)?j:[j]).forEach((d,i)=>fillCity(SOCAL[i],d))}
+  catch(e){const base={beach:17,basin:20,inland:22,desert:24,mountains:6};SOCAL.forEach(c=>{const la=CITIES[0];c.t=base[c.zone]+Math.round(Math.random()*4-2);c.code=c.zone=='mountains'&&Math.random()<.4?71:[0,1,2,0][Math.floor(Math.random()*4)];c.wind=Math.round(5+Math.random()*20);c.hum=c.zone=='desert'?18:60;c.day=la.day;c.off=la.off;c.daily=la.daily.map(d=>({...d,hi:d.hi+(base[c.zone]-18),lo:d.lo+(base[c.zone]-18)}))})}
+}
+async function addLocal(){
+  if(!navigator.geolocation){$('locst').textContent='Location is not available on this device';return}
+  $('locst').textContent='Finding you…';
+  navigator.geolocation.getCurrentPosition(async pos=>{
+    const lat=+pos.coords.latitude.toFixed(2),lon=+pos.coords.longitude.toFixed(2),c={name:'your area',country:'',lat,lon};
+    try{const g=await (await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`)).json();c.name=g.city||g.locality||g.principalSubdivision||'your area';c.country=g.principalSubdivision||g.countryName||''}catch(e){}
+    try{const d=await (await fetch(OM(lat,lon))).json();fillCity(c,d);LOCAL=c;$('locst').textContent=`Local forecast added for ${c.name}`}catch(e){$('locst').textContent='Could not load your local forecast'}
+  },()=>{$('locst').textContent='Location permission was declined'},{timeout:15000,maximumAge:600000});
+}
+async function loadWeather(){
+  const q=k=>CITIES.map(c=>c[k]).join(',');
+  const url=`https://api.open-meteo.com/v1/forecast?latitude=${q('lat')}&longitude=${q('lon')}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=5`;
+  try{
+    const ctl=new AbortController();setTimeout(()=>ctl.abort(),9000);
+    const r=await fetch(url,{signal:ctl.signal});if(!r.ok)throw 0;
+    const j=await r.json();const arr=Array.isArray(j)?j:[j];
+    arr.forEach((d,i)=>{const c=CITIES[i];c.t=Math.round(d.current.temperature_2m);c.code=d.current.weather_code;c.wind=Math.round(d.current.wind_speed_10m);c.hum=d.current.relative_humidity_2m;c.day=d.current.is_day;c.off=d.utc_offset_seconds;
+      c.daily=d.daily.time.map((tm,k)=>({tm,code:d.daily.weather_code[k],hi:Math.round(d.daily.temperature_2m_max[k]),lo:Math.round(d.daily.temperature_2m_min[k]),pop:d.daily.precipitation_probability_max[k]||0}));});
+    demo=false;
+  }catch(e){fakeWeather();demo=true}
+  await loadSoCal();
+  if(LOCAL){try{fillCity(LOCAL,await (await fetch(OM(LOCAL.lat,LOCAL.lon))).json())}catch(e){}}
+  $('demo').style.display=demo?'block':'none';
+  ticker();
+}
+function fakeWeather(){
+  const codes=[0,0,1,1,2,2,3,3,45,61,63,80,71,95];const now=new Date();
+  CITIES.forEach(c=>{
+    const base=c.lat<0?31-(-c.lat)*0.42:27-c.lat*0.62;const r=()=>Math.random();
+    c.t=Math.round(base+(r()-.5)*8);c.code=codes[Math.floor(r()*codes.length)];if(c.t<0&&cat(c.code)=='rain')c.code=73;if(c.t>8&&cat(c.code)=='snow')c.code=61;
+    c.wind=Math.round(5+r()*40);c.hum=Math.round(35+r()*60);c.off=Math.round(c.lon/15)*3600;
+    const lh=(c.off/3600+now.getUTCHours()+24)%24;c.day=lh>6&&lh<18?1:0;
+    c.daily=[0,1,2,3,4].map(k=>{const d=new Date(now.getTime()+k*864e5);const hi=c.t+Math.round((r()-.3)*6);const cd=k?codes[Math.floor(r()*codes.length)]:c.code;
+      return{tm:d.toLocaleDateString('en-CA'),code:c.t<0&&cat(cd)=='rain'?73:cd,hi,lo:hi-Math.round(4+r()*8),pop:cat(cd)=='rain'||cat(cd)=='storm'?70:Math.round(r()*30)}});
+  });
+}
+
+/* ---------- icons ---------- */
+const CL='M18 50h30a11 11 0 0 0 0-22 15 15 0 0 0-28-3 10 10 0 0 0-2 25z';
+function icon(code,day=1,s=110){
+  const k=cat(code);let g='';
+  const sun=(x,y,r)=>day?`<circle cx="${x}" cy="${y}" r="${r}" fill="#ffd25a"/><g stroke="#ffd25a" stroke-width="3" stroke-linecap="round">${[0,1,2,3,4,5,6,7].map(i=>{const a=i*Math.PI/4,c=Math.cos(a),n=Math.sin(a);return`<path d="M${x+c*(r+4)} ${y+n*(r+4)}L${x+c*(r+9)} ${y+n*(r+9)}"/>`}).join('')}</g>`:`<path d="M${x+r*.3} ${y-r} a${r} ${r} 0 1 0 ${r*.9} ${r*1.5} ${r*.8} ${r*.8} 0 0 1-${r*.9}-${r*1.5}z" fill="#e8ecff"/>`;
+  if(k=='clear')g=sun(32,32,14);
+  else if(k=='partly')g=sun(24,22,11)+`<path d="${CL}" fill="#fff"/>`;
+  else if(k=='cloud')g=`<path d="${CL}" transform="translate(-2 -4)" fill="#cfd8e3"/>`;
+  else if(k=='fog')g=`<g stroke="#e4eaf0" stroke-width="4" stroke-linecap="round"><path d="M10 24h44M6 34h48M12 44h42M8 54h36"/></g>`;
+  else if(k=='rain')g=`<path d="${CL}" transform="translate(0 -10)" fill="#dfe7ef"/><g stroke="#62c3ff" stroke-width="3.5" stroke-linecap="round"><path d="M22 46l-3 8M33 46l-3 8M44 46l-3 8"/></g>`;
+  else if(k=='snow')g=`<path d="${CL}" transform="translate(0 -10)" fill="#fff"/><g fill="#fff"><circle cx="21" cy="50" r="3"/><circle cx="32" cy="55" r="3"/><circle cx="43" cy="50" r="3"/></g>`;
+  else g=`<path d="${CL}" transform="translate(0 -10)" fill="#8b97a8"/><path d="M33 40l-8 12h7l-4 10 12-15h-7l4-7z" fill="#ffd25a"/>`;
+  return`<svg width="${s}" height="${s}" viewBox="0 0 64 64" aria-hidden="true">${g}</svg>`;
+}
+
+/* ---------- graphics ---------- */
+const local=c=>{const d=new Date(Date.now()+c.off*1000);return d.getUTCHours().toString().padStart(2,'0')+':'+d.getUTCMinutes().toString().padStart(2,'0')};
+const dayName=(tm,i)=>i?new Date(tm+'T12:00:00').toLocaleDateString('en-US',{weekday:'short'}).toUpperCase():'TODAY';
+let cardCity=null;
+function showCard(c){
+  if(!c||cardCity===c)return;cardCity=c;const el=$('card');el.classList.add('swap');
+  setTimeout(()=>{
+    $('cCity').textContent=c.name;$('cCountry').textContent=c.country;$('cTime').textContent='Local time '+local(c);
+    $('cIcon').innerHTML=icon(c.code,c.day,120);$('cTemp').textContent=U(c.t)+UL();$('cF').textContent=UF?c.t+'°C':toF(c.t)+'°F';
+    $('cDesc').textContent=WMO[c.code]||'';$('cWind').textContent=`${c.wind} km/h · ${Math.round(c.wind*.621)} mph`;$('cHum').textContent=c.hum+'%';
+    $('days').innerHTML=c.daily.map((d,i)=>`<div><span>${dayName(d.tm,i)}</span>${icon(d.code,1,52)}<br>${U(d.hi)}° / ${U(d.lo)}°</div>`).join('');
+    el.classList.remove('swap');
+  },380);
+  globeTo(c);drawScreen(c);
+}
+function ticker(){
+  const s=CITIES.map(c=>`<b>${c.name.toUpperCase()}</b> ${UF?toF(c.t)+'°F / '+c.t+'°C':c.t+'°C / '+toF(c.t)+'°F'} · ${WMO[c.code]}`).join('<em>●</em>');
+  const run=$('run');run.innerHTML=s+'<em>●</em>'+s+'<em>●</em>';
+  requestAnimationFrame(()=>run.style.setProperty('--d',(run.scrollWidth/2/110)+'s'));
+}
+setInterval(()=>{const d=new Date();$('utc').textContent=d.getUTCHours().toString().padStart(2,'0')+':'+d.getUTCMinutes().toString().padStart(2,'0');if(cardCity){$('localt').textContent=cardCity.name+' '+local(cardCity);$('cTime').textContent='Local time '+local(cardCity)}},1000);
+
+/* ---------- 3D studio ---------- */
+const renderer=new THREE.WebGLRenderer({canvas:$('gl'),antialias:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(1);renderer.setSize(1920,1080,false);renderer.outputEncoding=THREE.sRGBEncoding;
+const scene=new THREE.Scene();scene.background=new THREE.Color('#062b45');scene.fog=new THREE.Fog('#062b45',14,30);
+const cam=new THREE.PerspectiveCamera(34,1920/1080,.1,100);
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.6,metalness:0},o));
+const mesh=(geo,mat,x=0,y=0,z=0,p=scene)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);p.add(m);return m};
+
+scene.add(new THREE.HemisphereLight('#bfe4ff','#1b2a3a',.75));
+const key=new THREE.DirectionalLight('#fff3e0',1.05);key.position.set(3,6,8);scene.add(key);
+const rimA=new THREE.PointLight('#ff6b4a',1.4,14);rimA.position.set(-5,4,-1);scene.add(rimA);
+const rimB=new THREE.PointLight('#36c5f0',1.4,14);rimB.position.set(5,4,-1);scene.add(rimB);
+
+// back wall: sky gradient with soft cloud bands
+(()=>{const cv=document.createElement('canvas');cv.width=1024;cv.height=512;const x=cv.getContext('2d');
+  const g=x.createLinearGradient(0,0,0,512);g.addColorStop(0,'#0a3a66');g.addColorStop(.55,'#1f78b4');g.addColorStop(.8,'#f59e6b');g.addColorStop(1,'#ff6b4a');x.fillStyle=g;x.fillRect(0,0,1024,512);
+  x.fillStyle='rgba(255,255,255,.16)';for(let i=0;i<14;i++){const cx=Math.random()*1024,cy=80+Math.random()*240,w=60+Math.random()*120;for(let k=0;k<5;k++){x.beginPath();x.ellipse(cx+k*w*.35,cy+Math.sin(k)*8,w*.4,w*.22,0,0,7);x.fill()}}
+  x.fillStyle='#062b45';let px=0;while(px<1024){const w=20+Math.random()*50,h=30+Math.random()*90;x.fillRect(px,512-h,w,h);px+=w+2}
+  x.fillStyle='rgba(255,220,140,.75)';for(let i=0;i<220;i++)x.fillRect(Math.random()*1024,420+Math.random()*90,3,4);
+  const t=new THREE.CanvasTexture(cv);t.encoding=THREE.sRGBEncoding;
+  mesh(new THREE.PlaneGeometry(26,13),new THREE.MeshBasicMaterial({map:t}),0,4.2,-5);
+  for(const s of[-1,1])mesh(new THREE.BoxGeometry(.25,9,.25),M('#0d3350',{metalness:.4,roughness:.3}),s*4.6,3.5,-4.6);
+})();
+// floor
+const floor=mesh(new THREE.CircleGeometry(16,48),M('#0a2236',{roughness:.25,metalness:.3}));floor.rotation.x=-Math.PI/2;
+const ring=mesh(new THREE.RingGeometry(3.4,3.55,64),new THREE.MeshBasicMaterial({color:'#36c5f0'}),-.6,.01,.4);ring.rotation.x=-Math.PI/2;
+// desk
+const desk=new THREE.Group();desk.position.set(-.6,0,.9);scene.add(desk);
+mesh(new THREE.BoxGeometry(4.6,.12,1.25),M('#f4f7fb',{roughness:.2}),0,1.06,0,desk);
+mesh(new THREE.BoxGeometry(4.3,1,1.05),M('#0c4a74',{roughness:.35,metalness:.2}),0,.5,0,desk);
+mesh(new THREE.BoxGeometry(4.32,.12,1.07),new THREE.MeshBasicMaterial({color:'#ff6b4a'}),0,.72,0,desk);
+mesh(new THREE.BoxGeometry(1.2,.6,.02),new THREE.MeshBasicMaterial({color:'#ffd25a'}),0,.38,.54,desk);
+// mugs
+mesh(new THREE.CylinderGeometry(.09,.08,.22,16),M('#ffd25a'),-1.85,1.23,.25,desk);
+mesh(new THREE.CylinderGeometry(.09,.08,.22,16),M('#36c5f0'),1.85,1.23,.25,desk);
+
+/* anchors */
+function anchor(o){
+  const g=new THREE.Group();g.position.set(o.x,0,0);scene.add(g);
+  const skin=M(o.skin,{roughness:.75}),hair=M(o.hair,{roughness:.8});
+  const torso=mesh(new THREE.CylinderGeometry(.5,.68,1.4,28),M(o.suit),0,1.15,0,g);
+  mesh(new THREE.CylinderGeometry(.2,.25,.42,4),M('#ffffff'),0,1.6,.38,g).rotation.set(.35,Math.PI/4,0);
+  mesh(new THREE.BoxGeometry(.11,.5,.06),M(o.tie),0,1.45,.52,g).rotation.x=.2;
+  mesh(new THREE.CylinderGeometry(.13,.15,.3,16),skin,0,1.92,0,g);
+  const head=new THREE.Group();head.position.set(0,1.98,0);g.add(head);
+  mesh(new THREE.SphereGeometry(.42,32,24),skin,0,.38,0,head).scale.set(1,1.08,1);
+  for(const s of[-1,1])mesh(new THREE.SphereGeometry(.08,12,10),skin,s*.41,.38,0,head);
+  mesh(new THREE.SphereGeometry(.065,12,10),M(o.nose,{roughness:.7}),0,.35,.43,head);
+  const eyes=[],brows=[];
+  for(const s of[-1,1]){
+    const e=new THREE.Group();e.position.set(s*.15,.46,.355);head.add(e);
+    mesh(new THREE.SphereGeometry(.075,16,12),M('#ffffff',{roughness:.3}),0,0,0,e);
+    mesh(new THREE.SphereGeometry(.038,12,10),M('#111'),0,0,.055,e);eyes.push(e);
+    const b=mesh(new THREE.BoxGeometry(.15,.035,.04),hair,s*.15,.59,.39,head);b.rotation.z=-s*.12;brows.push(b);
+  }
+  const mouth=mesh(new THREE.SphereGeometry(.1,20,12),M('#5a1820',{roughness:.5}),0,.2,.385,head);mouth.scale.set(1.4,.15,.5);
+  if(o.style=='barry'){
+    mesh(new THREE.SphereGeometry(.45,24,16,0,Math.PI*2,0,Math.PI/2),hair,0,.48,-.03,head).scale.set(1,.7,1);
+    mesh(new THREE.SphereGeometry(.22,20,14),hair,.06,.76,.2,head).scale.set(1.7,.75,1.05);
+    mesh(new THREE.BoxGeometry(.3,.07,.07),hair,0,.27,.405,head);
+    for(const s of[-1,1])mesh(new THREE.BoxGeometry(.06,.16,.08),hair,s*.4,.42,.06,head);
+  }else{
+    mesh(new THREE.SphereGeometry(.48,28,20),hair,0,.42,-.16,head);
+    mesh(new THREE.SphereGeometry(.3,20,14),hair,0,.72,.2,head).scale.set(1.45,.45,.95);
+    mesh(new THREE.CylinderGeometry(.36,.44,.85,24),hair,0,0,-.22,head);
+    for(const s of[-1,1])mesh(new THREE.SphereGeometry(.035,10,8),M('#ffd25a',{metalness:.7,roughness:.25}),s*.44,.27,.03,head);
+  }
+  const arms=[];
+  for(const s of[-1,1]){
+    const sh=new THREE.Group();sh.position.set(s*.6,1.72,0);sh.rotation.set(-.35,0,s*.12);g.add(sh);
+    mesh(new THREE.CylinderGeometry(.13,.12,.56,14),M(o.suit),0,-.28,0,sh);
+    const el=new THREE.Group();el.position.y=-.52;el.rotation.x=-1.07;sh.add(el);
+    mesh(new THREE.CylinderGeometry(.115,.1,.58,14),M(o.suit),0,-.29,0,el);
+    mesh(new THREE.SphereGeometry(.11,14,10),skin,0,-.62,0,el);
+    arms.push({sh,el,s});
+  }
+  return{g,head,eyes,brows,mouth,torso,arms,talk:false,pulse:0,blink:2+Math.random()*3,look:0,lookT:0,gest:0,ph:Math.random()*9,...o};
+}
+const A=anchor({x:-1.6,style:'barry',name:'BARRY METRIC',suit:'#2c3e63',tie:'#ff6b4a',skin:'#f0c29e',nose:'#e3a983',hair:'#5a3a22',color:'#ff6b4a'});
+const B=anchor({x:.4,style:'sunny',name:'SUNNY SKYE',suit:'#e9eef5',tie:'#36c5f0',skin:'#b57a52',nose:'#a3694a',hair:'#1f1410',color:'#36c5f0'});
+
+/* 3D model anchors: drop barry.glb / sunny.glb into assets/anchors/ and they replace the built-in anchors.
+   Mouth: a shape key named like jawOpen / mouthOpen, or a bone named like jaw / mouth. Blink: a shape key named like blink. */
+const MODELS={A:{url:'../assets/anchors/barry.glb',height:2.55,y:0,rotY:0},B:{url:'../assets/anchors/sunny.glb',height:2.55,y:0,rotY:0}};
+function loadModel(a,cfg){
+  if(!THREE.GLTFLoader)return;
+  new THREE.GLTFLoader().load(cfg.url,gl=>{
+    const m=gl.scene,wrap=new THREE.Group();wrap.add(m);
+    const box=new THREE.Box3().setFromObject(m),sz=box.getSize(new THREE.Vector3()),ctr=box.getCenter(new THREE.Vector3());
+    const k=cfg.height/(sz.y||1);m.scale.setScalar(k);m.position.set(-ctr.x*k,-box.min.y*k+cfg.y,-ctr.z*k);wrap.rotation.y=cfg.rotY;
+    const mod={wrap,morphs:morphSet(m),jaw:null,head:null,mixer:null};
+    m.traverse(o=>{
+      if(o.isBone||o.type=='Bone'||o.isObject3D){const n=o.name||'';
+        if(!mod.jaw&&/jaw|mouth|chin/i.test(n)&&!o.isMesh){mod.jaw=o;o.userData.r0=o.rotation.clone()}
+        if(!mod.head&&/^(.*[^a-z])?head$/i.test(n)&&!o.isMesh){mod.head=o;o.userData.r0=o.rotation.clone()}}
+    });
+    if(gl.animations&&gl.animations.length){mod.mixer=new THREE.AnimationMixer(m);const idle=gl.animations.find(c=>/idle|breath/i.test(c.name))||gl.animations[0];mod.mixer.clipAction(idle).play()}
+    a.g.children.forEach(c=>c.visible=false);a.g.add(wrap);a.model=mod;
+    console.log(`Anchor model loaded: ${cfg.url} (mouth shapes ${mod.morphs.length}, jaw bone ${mod.jaw?mod.jaw.name:'none'}, head bone ${mod.head?mod.head.name:'none'})`);
+  },undefined,()=>{});
+}
+
+function morphSet(root){
+  const list=[],find=(d,re)=>{for(const[n,i]of Object.entries(d))if(re.test(n))return i;return -1};
+  root.traverse(o=>{if(o.isMesh&&o.morphTargetDictionary){const d=o.morphTargetDictionary;
+    list.push({o,cons:find(d,/CDGKNST|consonant/i),open:find(d,/jaw.?open|mouth.?open|wide.?open|^AI\b|viseme_?aa|^aa$/i),round:find(d,/^O\b|round/i),spread:find(d,/^E\b|spread/i),closed:find(d,/MBP|lips.?together/i),blink:find(d,/blink|eyes?.?closed/i),brow:find(d,/brow/i)})}});
+  return list;
+}
+/* mouth mix per puppet: June's round O is a sharp V, so she talks with a half-open AI plus her E spread */
+const MOUTH={A:{open:1,round:.7,spread:.5,cons:0},B:{open:.75,round:0,spread:.55,cons:.35}};
+/* arm gestures: added on top of the seated pose; z is mirrored for the left arm */
+const POSES={rest:{},explain:s=>({[s]:{fx:-.6,fz:.15,ax:-.15}}),open:()=>({R:{fx:-.35,fz:.35},L:{fx:-.35,fz:.35}}),point:s=>({[s]:{fx:-.3,fz:.5,ax:-.35,az:.25}}),chest:s=>({[s]:{fx:-.45,ax:-.3}})};
+const QX=new THREE.Vector3(1,0,0),QZ=new THREE.Vector3(0,0,1),qa=new THREE.Quaternion(),qb=new THREE.Quaternion();
+function driveArms(a,t,dt,open){
+  const md=a.model,center=a===A?'L':'R',outer=center=='L'?'R':'L';
+  if(!a.g8)a.g8={t:0,target:{}};
+  if(a.talk){
+    if(a.gest>0){a.g8.target=POSES.point(center);a.g8.t=t+1.8}
+    else if(t>a.g8.t){const r=Math.random();a.g8.target=r<.3?POSES.explain(Math.random()<.6?outer:center):r<.5?POSES.open():r<.68?POSES.chest(outer):POSES.rest;a.g8.t=t+1.1+Math.random()*1.7}
+  }else if(t>a.g8.t){a.g8.target=Math.random()<.15?POSES.chest(outer):POSES.rest;a.g8.t=t+3+Math.random()*4}
+  const k=Math.min(1,dt*3.2);
+  for(const side of['R','L']){
+    const arm=md.arms[side];if(!arm)continue;const tg=a.g8.target[side]||{},m=side=='L'?-1:1;
+    for(const key of['fx','fz','ax','az']){arm.cur[key]=(arm.cur[key]||0)+((tg[key]||0)-(arm.cur[key]||0))*k}
+    const beat=a.talk?-open*.12+Math.sin(t*6.5+a.ph+(side=='L'?1.3:0))*.04:Math.sin(t*.6+a.ph)*.02;
+    if(arm.fore){arm.fore.quaternion.copy(arm.fore.userData.q0).multiply(qa.setFromAxisAngle(QX,arm.cur.fx+beat)).multiply(qb.setFromAxisAngle(QZ,arm.cur.fz*m))}
+    if(arm.arm){arm.arm.quaternion.copy(arm.arm.userData.q0).multiply(qa.setFromAxisAngle(QX,arm.cur.ax)).multiply(qb.setFromAxisAngle(QZ,arm.cur.az*m))}
+  }
+}
+function driveModel(a,t,dt,blinking){
+  const md=a.model,open=Math.max(0,Math.min(1,(a.mouth.scale.y-.13)/.62)),w=Math.sin(t*5.3+a.ph);
+  const set=(m,i,v)=>{if(i>=0)m.o.morphTargetInfluences[i]=v};
+  const mx=MOUTH[a===A?'A':'B'];
+  for(const m of md.morphs){
+    m.o.morphTargetInfluences.fill(0);
+    const v=a.vis;
+    if(v){const sm=a.vs||(a.vs={r:0,s:0,f:0}),k=Math.min(1,dt*18);sm.r+=(v.r-sm.r)*k;sm.s+=(v.s-sm.s)*k;sm.f+=(v.f-sm.f)*k;
+      set(m,m.open,open*mx.open);set(m,m.round,open*sm.r*mx.round);
+      set(m,m.spread,Math.min(1,(open*sm.s+sm.f*.6)*mx.spread/.5*.5));set(m,m.cons,sm.f*Math.max(mx.cons,.35));
+      set(m,m.closed,open<.06?.5:0)}
+    else{set(m,m.open,open*mx.open);set(m,m.round,open*Math.max(0,w)*mx.round);
+      set(m,m.spread,a===B?open*(.55+.45*Math.max(0,-w))*mx.spread/.55*.55:open*Math.max(0,-w)*mx.spread);
+      set(m,m.cons,open*Math.max(0,w)*mx.cons);set(m,m.closed,open<.05?.7:a.talk?0:.7)}
+    set(m,m.blink,blinking?1:0);
+    set(m,m.brow,a.talk?Math.max(0,Math.sin(t*1.7+a.ph))*.55:0);
+  }
+  if(md.jaw){const r=md.jaw.userData.r0;md.jaw.rotation.set(r.x+open*.45,r.y,r.z)}
+  const nod=-open*.12+(a.talk?Math.sin(t*4.3+a.ph)*.03:Math.sin(t*.9+a.ph)*.015);
+  if(md.head){const r=md.head.userData.r0;md.head.rotation.set(r.x+nod,r.y+a.look*.8,r.z+Math.sin(t*.8+a.ph)*.04)}
+  else if(md.wrap){md.wrap.rotation.set(nod*.5,MODELS[a===A?'A':'B'].rotY+a.look*.6,Math.sin(t*.8+a.ph)*.03);md.wrap.position.y=open*.04}
+  if(md.arms)driveArms(a,t,dt,open);
+  if(md.mixer)md.mixer.update(dt);
+}
+
+/* ---------- the yourweather.live set (Gus & June), exported from Blender ---------- */
+const SMALL_DEV=IOS_DEV||/Android|Mobile/i.test(navigator.userAgent)||OPTS.has('lite');
+/* the streaming PC (studio opened from its voice server) gets the full-quality puppets; phones get the light set */
+const HQ=(location.port==='8004'||OPTS.has('hq'))&&!OPTS.has('lite');
+/* on the streaming PC, big files come straight from the website (not through the voice server) */
+const SET_BASE=location.port==='8004'?'https://www.yourweather.live/assets/set/':'../assets/set/';
+const SET_URLS=(HQ?['yourweather_set_hq.glb','yourweather_set.glb']:SMALL_DEV?['yourweather_set_mobile.glb']:['yourweather_set.glb','yourweather_set_mobile.glb']).map(f=>SET_BASE+f).concat(SET_BASE.startsWith('http')?['../assets/set/yourweather_set.glb']:[]);
+const SET_URL=SET_URLS[0];
+const NICE=!SMALL_DEV&&!OPTS.has('plain'); /* felt material, shadows and rim lights on computers */
+let SETMODE=false;
+const scv=document.createElement('canvas');scv.width=2048;scv.height=682;
+const stex=new THREE.CanvasTexture(scv);stex.encoding=THREE.sRGBEncoding;stex.flipY=false;
+const iconImg={};
+function iconImage(code,day){const k=code+'_'+day;if(!iconImg[k]){const im=new Image();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(icon(code,day,256).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" '));im.onload=()=>{if(cardCity)drawScreen(cardCity)};iconImg[k]=im}return iconImg[k]}
+function drawScreen(c){
+  if(!SETMODE||!c)return;
+  const x=scv.getContext('2d'),W=2048,H=682;
+  x.drawImage(gcv,0,180,2048,682,0,0,W,H);
+  x.fillStyle='rgba(3,24,45,.45)';x.fillRect(0,0,W,H);
+  /* pressure lines, drawn on the map so the weather tile sits on top of them */
+  x.save();x.strokeStyle='rgba(120,220,255,.45)';x.lineWidth=4;x.lineCap='round';
+  for(let k=0;k<9;k++){x.beginPath();const y0=40+k*78,ph=k*1.7,amp=38+(k%3)*16;
+    for(let X=-20;X<=W+20;X+=24){const Y=y0+Math.sin(X/260+ph)*amp+Math.sin(X/97+ph*2)*12;X<0?x.moveTo(X,Y):x.lineTo(X,Y)}x.stroke()}
+  x.font='700 34px "Barlow Condensed",sans-serif';x.fillStyle='rgba(255,255,255,.75)';x.fillText('H',300,210);x.fillText('L',1720,470);x.fillText('H',1580,150);x.fillText('L',420,560);
+  x.restore();
+  const px=(c.lon+180)/360*2048,py=(90-c.lat)/180*1024-180;
+  x.strokeStyle='#ffc531';x.lineWidth=8;x.beginPath();x.arc(px,py,26,0,7);x.stroke();x.fillStyle='#ff6b4a';x.beginPath();x.arc(px,py,12,0,7);x.fill();
+  const cx=W/2,pw=600;x.fillStyle='rgba(4,28,46,.9)';x.fillRect(cx-pw/2,40,pw,580);
+  x.fillStyle='#ffc531';x.fillRect(cx-pw/2,40,pw,10);
+  x.textAlign='center';x.fillStyle='#fff';
+  let fs=92;x.font=`800 ${fs}px "Barlow Condensed",sans-serif`;while(x.measureText(c.name.toUpperCase()).width>pw-40&&fs>40){fs-=4;x.font=`800 ${fs}px "Barlow Condensed",sans-serif`}
+  x.fillText(c.name.toUpperCase(),cx,140);
+  x.font='600 40px "Barlow Condensed",sans-serif';x.globalAlpha=.85;x.fillText(c.country+' · '+local(c),cx,192);x.globalAlpha=1;
+  const im=iconImage(c.code,c.day);if(im.complete&&im.naturalWidth)x.drawImage(im,cx-250,215,190,190);
+  x.textAlign='left';x.font='800 170px "Barlow Condensed",sans-serif';x.fillText(U(c.t)+'°',cx-40,370);
+  x.textAlign='center';x.font='700 50px "Barlow Condensed",sans-serif';x.fillStyle='#ffc531';x.fillText((WMO[c.code]||'').toUpperCase(),cx,455);
+  x.fillStyle='#fff';
+  c.daily.forEach((d,i)=>{const dx=cx-pw/2+60+i*120;x.font='700 30px "Barlow Condensed",sans-serif';x.globalAlpha=.8;x.fillText(dayName(d.tm,i),dx,505);x.globalAlpha=1;
+    const di=iconImage(d.code,1);if(di.complete&&di.naturalWidth)x.drawImage(di,dx-30,512,60,60);x.font='700 30px "Barlow Condensed",sans-serif';x.fillText(`${U(d.hi)}°/${U(d.lo)}°`,dx,598)});
+  stex.needsUpdate=true;
+}
+const NAMES={A:{first:'Gus',full:'Gus Grey'},B:{first:'June',full:'June Sunny'}};
+const rename=t=>SETMODE?t.replace(/Barry Metric|Sunny Skye|\bBarry\b|(?<!June )\bSunny\b/g,m=>m=='Barry Metric'?NAMES.A.full:m=='Sunny Skye'?NAMES.B.full:m=='Barry'?NAMES.A.first:NAMES.B.first):t;
+function loadSet(){
+  if(!THREE.GLTFLoader||OPTS.has('oldset')){loadModel(A,MODELS.A);loadModel(B,MODELS.B);const c=$('curtain');if(c)c.remove();return}
+  const st=t=>{const e=$('setstatus');if(e)e.textContent=t;const m=$('curtainmsg');if(m)m.textContent=t.replace('Loading studio set','Setting up the studio')};
+  const curtainOff=()=>{const c=$('curtain');if(c){c.style.opacity=0;setTimeout(()=>c.remove(),900)}};
+  const basic=scene.children.filter(o=>!o.isLight);basic.forEach(o=>o.visible=false);
+  let settled=false;const fallback=why=>{if(settled)return;settled=true;restore();console.warn('Set unavailable, using the basic studio',why);basic.forEach(o=>o.visible=true);st('Using the basic studio');loadModel(A,MODELS.A);loadModel(B,MODELS.B);curtainOff()};
+  setTimeout(()=>fallback('timed out'),240000);
+  // Safari/iOS: this loader version decodes textures with createImageBitmap, which comes back black on Apple devices; hide it so plain image decoding is used
+  const cib=window.createImageBitmap,restore=()=>{if(IOS_DEV&&cib)try{window.createImageBitmap=cib}catch(e){}};
+  if(IOS_DEV)try{window.createImageBitmap=undefined}catch(e){}
+  let tryN=0;const tryLoad=()=>new THREE.GLTFLoader().load(SET_URLS[tryN],gl=>{if(settled)return;settled=true;restore();
+    const root=gl.scene;
+    scene.children.slice().forEach(o=>{if(o.isLight)scene.remove(o);else o.visible=false});
+    scene.add(root);scene.background=new THREE.Color('#081226');scene.fog=null;
+    renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+    const IOS=IOS_DEV;
+    if(THREE.RoomEnvironment&&!IOS&&!OPTS.has('noenv')){const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(new THREE.RoomEnvironment(),.04).texture}
+    if(IOS)scene.add(new THREE.AmbientLight('#ffffff',.35));
+    scene.add(new THREE.HemisphereLight('#cfe0ff','#3b2a1c',.45));
+    const spot=(col,int,p,t,ang)=>{const l=new THREE.SpotLight(col,int,40,ang,.6,1);l.position.set(...p);l.target.position.set(...t);scene.add(l,l.target);return l};
+    spot('#fff1dc',1.5,[-3.3,7.2,4.4],[-1.2,2.6,0],.9);
+    spot('#dce9ff',.9,[3.4,4.6,5.5],[1.2,2.6,0],.9);
+    spot('#ffd9a8',1.1,[-2.3,6.5,-1.6],[-2.6,3.6,.5],.7);
+    spot('#ffd9a8',1.1,[2.9,6.5,-1.6],[2.5,3.6,.5],.7);
+    const led=new THREE.PointLight('#ffb36b',.5,14);led.position.set(0,3.9,-2.4);scene.add(led);
+    if(NICE){
+      renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+      const key=spot('#fff4e6',.9,[0,8.5,7],[0,2.2,.3],.75);key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.bias=-.0004;key.shadow.normalBias=.02;key.shadow.radius=4;key.shadow.camera.near=2;key.shadow.camera.far=24;
+      spot('#9fc8ff',1.3,[-2.6,5.5,-3.2],[-2.6,3.4,.6],.5);   /* rim light behind Gus */
+      spot('#ffc8e6',1.2,[2.8,5.5,-3.2],[2.5,3.4,.6],.5);     /* rim light behind June */
+    }
+    root.updateMatrixWorld(true);
+    /* sky backdrop wrapped around the back of the set (a curved cyclorama, like a real studio backdrop) */
+    if(!OPTS.has('nobackdrop')){const bb=new THREE.Box3().setFromObject(root),bc=bb.getCenter(new THREE.Vector3()),R=34;
+      new THREE.TextureLoader().load(SET_BASE+'backdrop.jpg',tx=>{tx.encoding=THREE.sRGBEncoding;tx.wrapS=THREE.RepeatWrapping;tx.repeat.x=-1;
+        const cyl=new THREE.Mesh(new THREE.CylinderGeometry(R,R,R*1.15,64,1,true,Math.PI*.55,Math.PI*.9),new THREE.MeshBasicMaterial({map:tx,side:THREE.BackSide,color:new THREE.Color(.82,.82,.86),fog:false}));
+        cyl.position.set(bc.x,bc.y+R*.18,bc.z);cyl.name='Backdrop';scene.add(cyl);root.traverse(o=>{if(/^City[ _]?sky/.test(o.name))o.visible=false})})}
+    if(NICE)root.traverse(o=>{if(o.isMesh&&!o.isSkinnedMesh){o.receiveShadow=true;o.castShadow=!/Satellite|Window|Tower|Sky/i.test(o.name)}});
+    const V3=()=>new THREE.Vector3();
+    gl.cameras.forEach(c=>{const n=c.name||'',p=c.getWorldPosition(V3()),d=c.getWorldDirection(V3()),sh={p,l:p.clone().addScaledVector(d,14),fov:c.fov};
+      if(/Gus/.test(n))SHOTS.ma=sh;else if(/June/.test(n))SHOTS.mb=sh;else if(/overview/i.test(n))SHOTS.two=sh;else if(/Studio/.test(n)&&!SHOTS._wide){SHOTS.wide=sh;SHOTS._wide=1}});
+    let screen=null,chars={},parts={};
+    root.traverse(o=>{
+      if(o.isMesh&&/Satellite/.test(o.name+(o.parent?o.parent.name:''))&&!screen)screen=o;
+      if(/^Isobar/.test(o.name)||(o.parent&&/^Isobar/.test(o.parent.name)))o.visible=false; /* 3D pressure lines sat in front of the screen; they're now drawn inside the screen, behind the tile */
+      if(o.isSkinnedMesh){o.frustumCulled=false;const who=/Gus/.test(o.name+(o.parent?o.parent.name:''))?'A':/June/.test(o.name+(o.parent?o.parent.name:''))?'B':null;if(who){(parts[who]=parts[who]||[]).push(o);if(!chars[who])chars[who]=o}}
+    });
+    if(screen){
+      const b=new THREE.Box3().setFromObject(screen),c=b.getCenter(V3());
+      SHOTS.globe={p:new THREE.Vector3(c.x,c.y+.2,c.z+11),l:c.clone(),fov:30};
+      screen.material=new THREE.MeshBasicMaterial({map:stex,toneMapped:false});
+    }
+    for(const k of['A','B']){const sm=chars[k];if(!sm)continue;const a=k=='A'?A:B;
+      const head=sm.skeleton&&sm.skeleton.bones.find(bn=>/^Head(_\d+)?$/.test(bn.name));if(head)head.userData.r0=head.rotation.clone();
+      const bn=n=>sm.skeleton.bones.find(b=>new RegExp('^'+n+'(_\\d+)?$').test(b.name));
+      const arms={};for(const sd of['R','L']){const x={arm:bn('Arm'+sd),fore:bn('Forearm'+sd),hand:bn('Hand'+sd),cur:{}};[x.arm,x.fore,x.hand].forEach(b=>{if(b)b.userData.q0=b.quaternion.clone()});arms[sd]=x}
+      // the Meshy texture maps mark the puppets as fully metallic: felt isn't metal, and without studio reflections (iPhone/iPad) metal renders black
+      parts[k].forEach(o=>(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if(!m)return;m.metalness=0;m.metalnessMap=null;m.roughness=Math.max(m.roughness||1,.8);m.envMapIntensity=.5;m.needsUpdate=true}));
+      /* felt: a soft fabric sheen catches the light at the edges like real puppet fleece */
+      if(NICE)parts[k].forEach(o=>{const conv=m=>{if(!m)return m;const f=new THREE.MeshPhysicalMaterial({map:m.map,normalMap:m.normalMap,color:m.color,roughness:.9,metalness:0,
+          side:m.side,transparent:m.transparent,alphaTest:m.alphaTest,skinning:true,morphTargets:!!m.morphTargets});
+        if(m.normalScale)f.normalScale.copy(m.normalScale);f.sheen=new THREE.Color(.09,.085,.08);f.envMapIntensity=.45;return f};
+        o.material=Array.isArray(o.material)?o.material.map(conv):conv(o.material);o.castShadow=true});
+      const morphs=[].concat(...parts[k].map(o=>morphSet(o)));morphs.forEach(m=>m.o.morphTargetInfluences.fill(0));
+      a.model={morphs,head,jaw:null,wrap:null,mixer:null,arms};
+      a.name=NAMES[k].full.toUpperCase();
+      if(head){const hp=head.getWorldPosition(new THREE.Vector3());SHOTS[k=='A'?'a':'b']={p:new THREE.Vector3(hp.x*.95,hp.y+.8,hp.z+6.6),l:new THREE.Vector3(hp.x,hp.y+.3,hp.z),fov:26}}}
+    SETMODE=true;$('card').style.display='none';
+    if(OPTS.has('debug'))window.__ywl={A,B,chars,SHOTS,cut,scene};
+    if(cardCity)drawScreen(cardCity);
+    cut('wide');st('Studio set loaded');curtainOff();
+    console.log('yourweather.live set loaded',Object.keys(chars),screen?'screen ok':'no screen');
+  },e=>{if(e&&e.total)st(`Loading studio set… ${Math.round(e.loaded/e.total*100)}%`)},err=>{console.warn('Set file failed',SET_URLS[tryN],err);if(++tryN<SET_URLS.length){st('Loading studio set…');tryLoad()}else fallback(err)});
+  tryLoad();
+}
+loadSet();
+
+/* globe */
+const globeTilt=new THREE.Group();globeTilt.position.set(3.3,2.35,-1.2);scene.add(globeTilt);
+const globe=new THREE.Group();globeTilt.add(globe);
+const GR=1.35;
+const gcv=document.createElement('canvas');gcv.width=2048;gcv.height=1024;
+const gtex=new THREE.CanvasTexture(gcv);gtex.encoding=THREE.sRGBEncoding;gtex.anisotropy=4;
+function drawGlobe(land){
+  const x=gcv.getContext('2d'),W=2048,H=1024,X=lon=>(lon+180)/360*W,Y=lat=>(90-lat)/180*H;
+  const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1d7fc2');g.addColorStop(.5,'#0f5f99');g.addColorStop(1,'#1d7fc2');x.fillStyle=g;x.fillRect(0,0,W,H);
+  if(land){
+    x.fillStyle='#6cc070';x.strokeStyle='#e9f7d8';x.lineWidth=2.5;x.lineJoin='round';
+    for(const poly of land){
+      for(const off of[-360,0,360]){
+        x.beginPath();
+        for(const ring of poly){let prev=null,adj=0;const u=ring.map(([lo,la])=>{if(prev!==null){const d=lo-prev;if(d>180)adj-=360;else if(d<-180)adj+=360}prev=lo;return[lo+adj+off,la]});
+          if(Math.abs(u[u.length-1][0]-u[0][0])>300){const pole=u.reduce((s,q)=>s+q[1],0)<0?-90:90;u.push([u[u.length-1][0],pole],[u[0][0],pole])}
+          u.forEach(([lo,la],i)=>i?x.lineTo(X(lo),Y(la)):x.moveTo(X(lo),Y(la)));x.closePath()}
+        x.fill('evenodd');x.stroke();
+      }
+    }
+  }
+  x.strokeStyle='rgba(255,255,255,.22)';x.lineWidth=2;
+  for(let i=1;i<12;i++){x.beginPath();x.moveTo(i*W/12,0);x.lineTo(i*W/12,H);x.stroke()}
+  for(let i=1;i<6;i++){x.beginPath();x.moveTo(0,i*H/6);x.lineTo(W,i*H/6);x.stroke()}
+  x.strokeStyle='rgba(255,210,90,.6)';x.lineWidth=4;x.beginPath();x.moveTo(0,H/2);x.lineTo(W,H/2);x.stroke();
+  gtex.needsUpdate=true;
+}
+function topoRings(t){
+  const tr=t.transform;
+  const arcs=t.arcs.map(a=>{let px=0,py=0;return a.map(p=>tr?(px+=p[0],py+=p[1],[px*tr.scale[0]+tr.translate[0],py*tr.scale[1]+tr.translate[1]]):p)});
+  const ring=r=>{const out=[];r.forEach((i,k)=>{let a=i<0?arcs[~i].slice().reverse():arcs[i];if(k)a=a.slice(1);out.push(...a)});return out};
+  const polys=[];const geo=g=>{if(!g)return;if(g.type=='GeometryCollection')g.geometries.forEach(geo);else if(g.type=='Polygon')polys.push(g.arcs.map(ring));else if(g.type=='MultiPolygon')g.arcs.forEach(p=>polys.push(p.map(ring)))};
+  geo(t.objects.land);return polys;
+}
+drawGlobe(null);
+fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-50m.json').then(r=>r.json()).then(t=>drawGlobe(topoRings(t))).catch(e=>console.warn('Globe land map unavailable',e));
+mesh(new THREE.SphereGeometry(GR,64,48),M('#ffffff',{map:gtex,roughness:.45,metalness:.05}),0,0,0,globe);
+mesh(new THREE.SphereGeometry(GR*1.06,32,24),new THREE.MeshBasicMaterial({color:'#36c5f0',transparent:true,opacity:.12,side:THREE.BackSide}),0,0,0,globeTilt);
+const ll=(lat,lon,r)=>{const u=(lon+180)/360,v=(90-lat)/180;return new THREE.Vector3(-r*Math.cos(u*2*Math.PI)*Math.sin(v*Math.PI),r*Math.cos(v*Math.PI),r*Math.sin(u*2*Math.PI)*Math.sin(v*Math.PI))};
+const dotGeo=new THREE.SphereGeometry(.035,10,8),dotMat=new THREE.MeshBasicMaterial({color:'#ffffff'});
+CITIES.forEach(c=>{c.v=ll(c.lat,c.lon,GR);const d=new THREE.Mesh(dotGeo,dotMat);d.position.copy(c.v);globe.add(d)});
+const pin=new THREE.Group();globe.add(pin);
+mesh(new THREE.SphereGeometry(.09,16,12),new THREE.MeshBasicMaterial({color:'#ff6b4a'}),0,0,0,pin);
+const halo=mesh(new THREE.RingGeometry(.12,.17,32),new THREE.MeshBasicMaterial({color:'#ffd25a',side:THREE.DoubleSide}),0,0,0,pin);
+let gSpin=0,gTilt=0,gSpinT=0,gTiltT=0;
+function globeTo(c){
+  if(!c.v)c.v=ll(c.lat,c.lon,GR);
+  pin.position.copy(c.v);pin.lookAt(c.v.clone().multiplyScalar(2));
+  const al=Math.atan2(c.v.x,c.v.z);let t=-al;while(t-gSpin>Math.PI)t-=2*Math.PI;while(t-gSpin<-Math.PI)t+=2*Math.PI;gSpinT=t;
+  gTiltT=Math.atan2(c.v.y,Math.hypot(c.v.x,c.v.z))*.85;
+}
+
+/* camera shots */
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const SHOTS={
+  wide:{p:V(.2,2.7,9.6),l:V(.4,1.85,0)},
+  two:{p:V(-.6,2.45,6.4),l:V(-.6,2.05,0)},
+  a:{p:V(-1.2,2.4,4.3),l:V(-1.45,2.28,0)},
+  b:{p:V(.05,2.4,4.3),l:V(.2,2.28,0)},
+  globe:{p:V(3.0,2.5,4.6),l:V(4.15,2.3,-1.2)}
+};
+let shot=SHOTS.wide,shotT=0;
+const cut=k=>{if((k=='a'||k=='b')&&SHOTS['m'+k]&&Math.random()<.35)k='m'+k;shot=SHOTS[k]||SHOTS.wide;shotT=performance.now();const f=shot.fov||34;if(cam.fov!==f){cam.fov=f;cam.updateProjectionMatrix()}};
+
+/* animation */
+let last=performance.now();
+function tick(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;const t=now/1000;
+  for(const a of[A,B]){
+    const other=a===A?B:A;
+    a.lookT=a.talk?(a.gest>0?(a===A?.7:.45):Math.sin(t*.7+a.ph)*.12):other.talk?(a===A?.42:-.42):Math.sin(t*.3+a.ph)*.2;
+    a.look+=(a.lookT-a.look)*Math.min(1,dt*4);a.head.rotation.y=a.look;
+    a.head.rotation.x=a.talk?Math.sin(t*4.3+a.ph)*.04:Math.sin(t*.9+a.ph)*.02;
+    a.head.rotation.z=Math.sin(t*.8+a.ph)*.03;
+    a.pulse*=Math.pow(.02,dt);
+    const tr=trackAt(a),basic=a.talk&&K.basicWho==(a===A?'A':'B');
+    a.vis=tr;
+    const mo=tr?.13+.62*tr.o:basic?.18+.55*Math.abs(Math.sin(t*13+a.ph))*(.55+.45*Math.max(a.pulse,Math.abs(Math.sin(t*3.1)))):.13;
+    a.mouth.scale.y+=(mo-a.mouth.scale.y)*Math.min(1,dt*(mo>a.mouth.scale.y?30:16));
+    a.blink-=dt;const bl=a.blink<0;if(a.blink<-.12)a.blink=2+Math.random()*4;
+    a.eyes.forEach(e=>e.scale.y=bl?.1:1);
+    a.brows.forEach(b=>b.position.y=.59+(a.talk?Math.max(0,Math.sin(t*2.2+a.ph))*.03:0));
+    a.torso.scale.y=1+Math.sin(t*1.6+a.ph)*.012;
+    const [L,R]=a.arms,hand=a===A?R:R;
+    a.gest=Math.max(0,a.gest-dt);
+    hand.sh.rotation.x+=((a.gest>0?-1.15:a.talk?-.45+Math.sin(t*2.6)*.08:-.35)-hand.sh.rotation.x)*Math.min(1,dt*5);
+    hand.el.rotation.x+=((a.gest>0?-.6:a.talk?-1.15+Math.sin(t*3.4+a.ph)*.18:-1.07)-hand.el.rotation.x)*Math.min(1,dt*5);
+    hand.sh.rotation.z+=((a.gest>0?.5:.12)-hand.sh.rotation.z)*Math.min(1,dt*5);
+    if(a.model)driveModel(a,t,dt,bl);
+  }
+  let d=gSpinT-gSpin;gSpin+=d*Math.min(1,dt*1.6);gTilt+=(gTiltT-gTilt)*Math.min(1,dt*1.6);
+  globe.rotation.y=gSpin;globeTilt.rotation.x=gTilt;
+  halo.scale.setScalar(1+.25*Math.sin(t*4));
+  const push=Math.min(1,(now-shotT)/9000)*.35;
+  const dir=shot.l.clone().sub(shot.p).normalize();
+  cam.position.copy(shot.p).addScaledVector(dir,push);cam.lookAt(shot.l);
+  renderer.render(scene,cam);
+  requestAnimationFrame(tick);
+}
+
+/* ---------- writers' room ---------- */
+/* pick() remembers what was said: it only chooses from the least-recently-used third of any list of lines,
+   matching lines by shape (numbers and names blanked) so "highs near 77" and "highs near 46" count as the same line */
+const SEEN=new Map();let seenN=0;
+const skel=t=>t.replace(/\d+/g,'#').replace(/\b\p{Lu}[\p{L}'’.\-]*/gu,'X').split(/\s+/).slice(0,5).join(' ').toLowerCase();
+const pick=a=>{
+  if(!a||!a.length)return undefined;
+  if(a.length<2||typeof a[0]!='string')return a[Math.floor(Math.random()*a.length)];
+  const k=a.map(skel),t=k.map(x=>SEEN.get(x)||0),order=t.map((v,i)=>i).sort((x,y)=>t[x]-t[y]||Math.random()-.5);
+  const pool=order.slice(0,Math.max(1,Math.ceil(a.length/3))),i=pool[Math.floor(Math.random()*pool.length)];
+  SEEN.set(k[i],++seenN);return a[i];
+};
+const say=n=>n<0?'minus '+(-n):''+n;
+const deg=c=>UF?`${say(toF(c.t))} degrees`:`${say(c.t)} degrees Celsius`;
+const desc=c=>({clear:c.day?'clear skies':'clear skies overhead',partly:'partly cloudy skies',cloud:'overcast skies'})[cat(c.code)]||(WMO[c.code]||'').toLowerCase();
+/* talk like people: "seventy-two and sunny", not "72 degrees with clear skies" */
+const NM=w=>w=='A'?'Gus':'June';
+const cap1=t=>t.charAt(0).toUpperCase()+t.slice(1);
+const cond=c=>{const k=cat(c.code),x=c.code;
+  if(k=='clear')return c.day?pick(['sunny','sunny','bright and sunny','gorgeous and sunny']):pick(['clear','nice and clear']);
+  if(k=='partly')return pick(['partly cloudy','partly cloudy','a little cloudy']);
+  if(k=='cloud')return pick(['cloudy','gray','overcast']);
+  if(k=='fog')return 'foggy';
+  if(k=='rain')return x>=51&&x<=57?'drizzly':x>=80?'showery':x>=65?'pouring':'rainy';
+  if(k=='snow')return x>=75&&x<=77||x==86?'snowing hard':'snowing';
+  return 'stormy';
+};
+const tAdj=c=>{const f=toF(c.t),k=cat(c.code);return f>=100?'a scorching':f>=90?'a toasty':f>=80?'a warm':f>=68?(k=='clear'||k=='partly'?'a lovely':'a mild'):f>=56?'a cool':f>=45?'a crisp':f>=33?'a chilly':f>=10?'a frosty':'a brutal'};
+const T=(c,adj=.5)=>{const n=say(U(c.t));return(Math.random()<adj?tAdj(c)+' ':'')+n+(UF?(Math.random()<.25?' degrees':''):' degrees')};
+const tShort=c=>{const d=new Date(Date.now()+c.off*1000),h=d.getUTCHours(),m=d.getUTCMinutes(),hh=h%12||12;
+  const part=h<5?'in the middle of the night':h<12?'in the morning':h<17?'in the afternoon':h<21?'in the evening':'at night';
+  const mm=m<8?'':m<23?':15':m<38?':30':m<53?':45':'';return`${m>=53?(hh%12)+1:hh}${mm} ${part}`};
+const OPENER={hot:['Oof.','[sigh] Whew.','Oh boy.','Mercy.','Good grief.','Oh, come on.'],cold:['Brr.','Oof.','Yikes.','Nope.','Oh, my toes.','Absolutely not.'],nice:['Oh, nice.','Ooh.','Okay, I see you.','Look at that.','[chuckle] Stop it.','Love that.'],wet:['Ugh.','[sigh] Ugh.','Oh no.','Of course.','[sigh] Classic.','Bummer.','Oh, honey.'],storm:['Yikes.','[gasp] Whoa.','Uh oh.','[gasp] Oh boy.','Hoo boy.'],snow:['Ooh!','Oh wow.','Yes!','Ooh, cozy.'],meh:['Hm.','Okay.','Huh.','Alright.','Sure.']};
+const mood=c=>{const k=cat(c.code);return k=='storm'?'storm':k=='snow'?'snow':k=='rain'?'wet':c.t>=31?'hot':c.t<5?'cold':(k=='clear'||k=='partly')&&c.t>=16?'nice':'meh'};
+const spokenTime=c=>{const d=new Date(Date.now()+c.off*1000),h=d.getUTCHours(),m=d.getUTCMinutes();const part=h<5?'at night':h<12?'in the morning':h<17?'in the afternoon':h<21?'in the evening':'at night';return`${h%12||12}${m?':'+String(m).padStart(2,'0'):" o'clock"} ${part}`};
+
+const Q={
+  scorch:["{t} degrees! That's not a forecast, that's a threat. Stay in the shade and hydrate like it's your job.","It is so hot in {c} the sidewalks are filing complaints. Drink water. Then drink more water.","You could bake cookies on the dashboard. Please don't. Just stay cool and drink water.","The sun woke up and chose violence. Sunscreen, people. Slather it on.","Even the sun is sweating, and it lives there.","The ice cubes in {c} are filing for unemployment.","That's not warm. That's oven preheat.","If you're in {c}, the shade is your best friend now. Treat it well.","Even the cactuses are asking for shade.","Today's high? Yes.","The air conditioner in {c} just asked for a raise.","Hot enough to slow-cook a brisket on your dashboard. Please don't.","Sunscreen is not a suggestion today. It's the law. My law."],
+  nice:["Perfect weather. Gorgeous. Unbearable. I'm so jealous I could scream.","Somebody in {c} is having the best day of their life, and it is not me, trapped behind this desk.","This is the weather people put in brochures. Go outside. That's an order.","Chef's kiss. Ten out of ten. The sky in {c} deserves a raise.","This is the weather everyone pretends they have on social media.","Open a window. Open all the windows. Open your heart.","The sky in {c} woke up and chose kindness.","Honestly? Sickening. In the best way.","If you're in {c} and you're indoors right now, I'm disappointed in you.","This is the weather in brochures. Except it's real.","Picnic weather. Somebody bring the potato salad.","Ten out of ten. No notes.","The birds are singing in {c}. Probably about the weather."],
+  crisp:["Crisp! Hoodie weather! The hoodie is the real hero of today's story.","Cool and sunny. The weather equivalent of a firm, respectful handshake.","Great day for a brisk walk. Not a jog. Let's not get crazy.","Pumpkin-spice-adjacent weather. You know the vibe.","Perfect for a jacket you only own because it looks good.","The air has a little bite to it. Like a polite dog.","Apple-picking weather, even if there are no apples.","A light jacket day. The jacket has been waiting for this moment.","Cool enough to look cute, warm enough to feel your fingers."],
+  cold:["That's cold enough to make your phone battery quit out of pure spite.","Layers. Then layers on top of the layers. Then a coat. Then regret.","Wear a hat. Your ears will thank you, quietly, because they are frozen solid.","That is nose-hair-freezing cold. Bundle up, {c}.","Cold enough that your breath looks like you're vaping. You are not.","The car will start. Eventually. Emotionally, it needs a minute.","This is soup weather. Mandatory soup.","Gloves. Not the cute ones. The real ones.","Your nose is going to be the color of a stop sign.","Bundle up. Then bundle up the bundle.","Breath-you-can-see weather. Pretend you're a dragon."],
+  frozen:["{t} degrees?! That is not weather. That is a freezer with a zip code!","At that temperature you don't go outside. You make a brief, panicked visit to outside.","It's so cold in {c} the coffee has an expiration time. Drink fast!","Your eyelashes can literally frost over at that temperature. Cover your face and stay warm.","At that point the thermometer is just guessing.","Your car won't start, your phone won't start, and honestly, neither will you.","Don't lick anything metal. I can't believe I have to say it.","Somewhere a penguin is saying, yeah, no thanks.","Eyelash icicles. That's a real thing at that temperature.","The kind of cold that makes your teeth file a complaint."],
+  rain:["Umbrella day! Not the cute little one. The big, serious, business umbrella.","The puddles are winning in {c}. The puddles are always winning.","Perfect day to stay inside and pretend you're being productive.","It's pouring! Even the ducks are looking for a roof.","Wet socks are a crime and today, everyone in {c} is a victim.","Your hair has made other plans.","The sky is crying. Not about anything. It's just like that.","Great day to watch a movie and ignore everybody.","Rain boots, assemble!","Perfect day to stay in and pretend to be productive.","Somewhere a duck in {c} is having the time of its life.","Windshield wipers, earning their paycheck today."],
+  snow:["SNOW in {c}! Somebody out there is building a snowman and naming it after their boss.","Shovels out! Backs sore! A beautiful winter tradition.","Drive slow, leave early, and respect the snow. The snow does not respect you.","Snow day energy. Hot cocoa, fuzzy socks, zero productivity.","The world gets so quiet when it snows. Except for the screaming kids. In a good way.","Snowball fight rules: no ice balls. We're not animals.","Snow globe mode activated.","Snowplow drivers in {c}, we salute you.","Catch a snowflake on your tongue. Then go inside. Then get cocoa."],
+  storm:["Thunderstorms! When thunder roars, go indoors. Barry, that includes you, buddy.","Lightning is nature's way of saying get back inside, right now.","Stay inside, stay safe, and let the sky have its little tantrum.","Unplug the fancy electronics and enjoy the free light show from inside.","The sky is rearranging its furniture, loudly.","If you hear thunder, you're close enough to get struck. Inside, everybody.","The sky is doing drum solos over {c}.","Count the seconds between flash and boom. Fewer seconds, closer storm. Stay inside.","Thunder is just the sky's way of clearing its throat. Loudly."],
+  fog:["Foggy in {c}! Visibility is low, much like our production budget.","Fog! Drive slow and use your low beams. High beams just make it worse.","Very mysterious. Very detective movie. Someone in {c} is definitely being followed.","You can't see the end of your own driveway. Very spooky. Very rude.","Fog is just a cloud that wanted to meet you personally.","It's like the whole city is inside a cloud. Because it is.","Fog lights on, speed down, patience up."],
+  cloud:["Overcast. The sky is basically buffering.","Gray skies. Very moody. Very indie film. The sky has a podcast now.","Not sunny, not rainy. The sky is on hold music.","The sun called in sick today.","A blanket of clouds. Cozy for some. Gloomy for others. Fine for me, I live indoors.","Not bad, not great. The sky gets a solid C-plus.","Not sunny, not rainy, just vibes.","The clouds called a team meeting and everyone showed up.","Great lighting for selfies, actually. Soft and flattering."],
+  wind:["Winds at {w}! Hold onto your hat. Barry, hold onto your hair. Both of them.","It's windy! Terrible day for umbrellas. Fantastic day for dramatic hair flips.","It's the kind of wind that turns umbrellas into modern art.","Trash cans in {c} are traveling more than I do.","Hair status in {c}: windswept and interesting.","Kite enthusiasts, this is your moment.","Hold onto your hats, your umbrellas, and your patience."]
+};
+const ACKS=['Got it.','Noted!','Love that.','Okay, good to know.','Perfect. Moving on!','Thank you, kindly.','Beautiful.','Copy that.','Can\'t argue with that.','[chuckle] Fair enough.'];
+const REACT=["Huh. I did not know that.","That's going in my diary.","Okay, now I want to visit.","[chuckle] I'm going to pretend I knew that.","You're a fountain of knowledge.","Bet nobody saw that coming.","I love when you do this.","[gasp] Wait, really?","No way. Get out of here.","See, this is why I come to work.","Okay, that's actually cool.","[laugh] Write that down, everybody!","I'm getting chills. Or that's the air conditioning.","[chuckle] Learn something new every day. Mostly from you."];
+function quip(c){
+  const k=cat(c.code);let b;
+  if(k=='storm')b='storm';else if(k=='snow')b='snow';else if(k=='rain')b='rain';else if(k=='fog')b='fog';
+  else if(c.wind>=38&&Math.random()<.6)b='wind';
+  else if(c.t<=-15)b='frozen';else if(c.t<5)b='cold';else if(c.t>=31)b='scorch';
+  else if(k=='cloud')b='cloud';else if(c.t>=20)b='nice';else b='crisp';
+  const q=pick(Q[b]).replace(/\{c\}/g,c.name).replace('{t}',say(U(c.t))).replace('{w}',windSay(c));
+  return Math.random()<.5&&!/^[A-Z]{3,}|^\{/.test(q)?pick(OPENER[mood(c)])+' '+q:q;
+}
+const dayN=(x,i)=>i==0?'today':i==1?'tomorrow':new Date(x.tm+'T12:00:00').toLocaleDateString('en-US',{weekday:'long'});
+function outlook(c){
+  const d=c.daily,his=d.map(x=>x.hi),los=d.map(x=>x.lo),hiI=his.indexOf(Math.max(...his)),loI=los.indexOf(Math.min(...los));
+  const hi=say(U(d[hiI].hi)),lo=say(U(d[loI].lo)),hiD=dayN(d[hiI],hiI),loD=dayN(d[loI],loI),trend=d[4].hi-d[0].hi,spread=Math.max(...his)-Math.min(...his);
+  const open=pick([`Next few days? Highs up to ${hi}, lows down around ${lo}.`,`Rest of the week, you're looking at highs near ${hi} and lows around ${lo}.`,`Looking ahead, it tops out at ${hi} and bottoms out at ${lo}.`,
+    `Five-day view: ${lo} at the coldest, ${hi} at the warmest.`,`This week it swings between ${lo} and ${hi}.`,`Warmest day coming up is ${hiD}, at ${hi}.`,`Coldest night this week? ${lo}, ${loD==='today'||loD==='tomorrow'?loD:'on '+loD}.`,
+    `If you're making plans, ${hiD} is the pick of the week at ${hi}.`,`Here's your week. Top end, ${hi}. Bottom end, ${lo}.`,`Quick look ahead: ${hi} at best, ${lo} at worst.`,`Planning your week? Think ${lo} to ${hi}.`,`Your five days, in one breath: ${lo} at night, ${hi} at the peak.`,`Highs flirt with ${hi} this week. Nights dip toward ${lo}.`,`The week's warmest moment? ${hi}, ${hiD==='today'||hiD==='tomorrow'?hiD:'on '+hiD}.`,`Expect daytime highs up near ${hi}, with the chilliest night around ${lo}.`,`Mark your calendar: ${hiD} is the warm one, at ${hi}.`,`From here on out, you're between ${lo} and ${hi}.`,`Range this week? ${lo} on the low end, ${hi} up top.`]);
+  const tr=trend>=4?pick(['And it warms right up as the week goes on.','Then it heats up later in the week.','Warmer days are coming, too.','It keeps climbing all week, so enjoy it.','The back half of the week is the warm half.','Shorts may be making a comeback.','And it just keeps getting warmer. Plan accordingly.'])
+    :trend<=-4?pick(['Then it cools off, so keep a jacket handy.','A cooldown is on the way. Jacket. Trust me.','It gets chillier later in the week, heads up.','Temperatures slide downhill from here.','Enjoy today, because it only gets colder.','The jacket comes back out by the weekend.','Chilly finish to the week, so plan ahead.'])
+    :spread<=3?pick(['Every day is within a few degrees. The weather is on autopilot.','Same temperature, five days running. Somebody hit repeat.','Steady as she goes.','Consistent. Predictable. I wish I was this stable.','Barely a wiggle all week.'])
+    :pick(['A little up and down, nothing wild.','Bit of a zigzag, but nothing dramatic.','Some ups, some downs. Very relatable.','It wobbles a bit, but no big swings.','Pretty steady. Boring, but steady.','Mostly calm, with a little bounce.','Nothing your closet can\'t handle.','A gentle roller coaster. The kiddie one.','No surprises. I like no surprises.']);
+  const wi=d.findIndex((x,i)=>i>0&&x.pop>=60);let wet='';
+  if(wi>0){const w=d[wi],n=dayN(w,wi),on=wi==1?n:'on '+n;wet=cat(w.code)=='snow'?pick([`Oh, and watch for snow ${on}.`,`And snow's possible ${on}, so plan ahead.`,`Snow chances pop up ${on}. Find the shovel now.`,`Heads up, ${n} looks snowy.`])
+    :cat(w.code)=='storm'?pick([`And storms roll in ${on}.`,`Watch out ${on}, thunderstorms are in the mix.`,`${cap1(n)} brings some thunder, so keep an eye out.`])
+    :pick([`Oh, and grab an umbrella ${on}.`,`And rain moves in ${on}.`,`Umbrella ${on}, though. Don't forget.`,`${cap1(n)} looks wet, about a ${w.pop} percent chance.`,`Rain's likely ${on}, so plan your outdoor stuff around it.`,`Keep the rain jacket by the door for ${n}.`])}
+  else if(Math.random()<.3)wet=pick(['No rain in sight, either.','Dry all week. Water your plants.','And not a raindrop in the forecast.']);
+  return[open,Math.random()<.85?tr:'',wet].filter(Boolean).join(' ');
+}
+/* a fresh, data-driven observation about this city, or nothing */
+let prevCity=null;
+function observe(c){
+  const o=[],h=new Date(Date.now()+c.off*1000).getUTCHours(),mph=Math.round(c.wind*.621),ws=windSay(c),td=c.daily&&c.daily[0],tm=c.daily&&c.daily[1];
+  if(prevCity&&prevCity!==c&&Math.random()<.35){const df=U(c.t)-U(prevCity.t),n=Math.abs(df),pn=prevCity.name;if(n>=(UF?20:11))o.push(df>0?pick([`That's ${n} degrees warmer than ${pn}, where we just were!`,`Compare that to ${pn}. ${n} degrees warmer. Same planet!`,`Remember ${pn}? This is ${n} degrees toastier.`,`${pn} could never. ${n} degrees warmer here.`,`Swap ${pn} for this and you gain ${n} degrees. Great trade.`,`A ${n}-degree upgrade from ${pn}. You're welcome.`]):pick([`That's ${n} degrees colder than ${pn}. What a ride.`,`We just came from ${pn}, and it's ${n} degrees colder here. Whiplash.`,`${n} degrees chillier than ${pn}. Grab a sweater on the way.`,`From ${pn} to here, you lose ${n} degrees. Bad trade.`,`Brr. ${n} degrees down from ${pn}.`,`If you liked ${pn}'s weather, I've got bad news. ${n} degrees colder.`]))}
+  if(mph>=22)o.push(pick([`And it's windy, gusting around ${ws}. Hold onto your hat.`,`Winds around ${ws}, so leave the umbrella at home. It won't survive.`,`It's breezy, too. ${cap1(ws)}. Great for kites, bad for hair.`,`Throw in some wind, about ${ws}.`,`The wind's up to ${ws}, so secure the patio furniture.`,`Gusty out there. Think ${ws}.`,`Windy enough to make your jacket a sail. About ${ws}.`]));
+  if(c.hum>=85&&c.t>=22)o.push(pick([`Humidity's at ${c.hum} percent. The air is basically soup.`,`${c.hum} percent humidity. You don't walk outside, you wade.`]));
+  if(c.hum<=22)o.push(pick([`Humidity's only ${c.hum} percent. Lotion. So much lotion.`,`Super dry air, ${c.hum} percent humidity. Drink some water.`]));
+  if(h<5&&Math.random()<.4)o.push(pick([`It's the middle of the night there, so if you're watching from ${c.name}, go to bed. Or don't. We're not your parents.`,`Shout-out to the night owls in ${c.name}. Everyone else there is asleep.`,`It's the wee hours in ${c.name}. Somebody's up making toast. We see you.`,`Night shift workers in ${c.name}, this one's for you.`,`${c.name} is asleep right now. Let's whisper. [shush] Okay, never mind.`,`Middle of the night there. Perfect stargazing, if the sky cooperates.`]));
+  else if(h>=5&&h<8&&Math.random()<.5)o.push(pick([`It's early there. ${c.name} is just waking up and making coffee.`,`Good morning, ${c.name}! Coffee first, weather second.`,`Sunrise crowd in ${c.name}, rise and shine.`,`Early birds in ${c.name}, this forecast is for you.`,`Morning commute time in ${c.name}. Drive safe.`]));
+  if(td&&U(td.hi)-U(td.lo)>=(UF?22:12))o.push(pick([`Big swing today, from ${say(U(td.lo))} up to ${say(U(td.hi))}. Dress in layers.`,`Today runs from ${say(U(td.lo))} to ${say(U(td.hi))}. That's a whole wardrobe change.`]));
+  if(tm&&tm.pop>=70&&!['rain','storm','snow'].includes(cat(c.code)))o.push(pick([`Enjoy it, because tomorrow there's a ${tm.pop} percent chance of ${cat(tm.code)=='snow'?'snow':'rain'}.`,`Tomorrow, though? ${tm.pop} percent chance of ${cat(tm.code)=='snow'?'snow':'rain'}. Plan accordingly.`]));
+  return o.length?pick(o):null;
+}
+
+/* facts: keep them true, then roast them */
+const WFACTS=[
+  ["Lightning","A lightning bolt heats the air around it to roughly five times hotter than the surface of the Sun."],
+  ["Hottest ever","The hottest air temperature officially on record is 134 degrees Fahrenheit, at Furnace Creek in Death Valley, back in 1913."],
+  ["Coldest ever","The coldest temperature ever recorded on Earth was minus 128.6 degrees Fahrenheit, at Vostok Station in Antarctica, in 1983."],
+  ["Raindrops","Raindrops aren't teardrop shaped. Small ones are round, and big ones flatten out like hamburger buns as they fall."],
+  ["Wettest","Mawsynram, in northeast India, is one of the wettest places on Earth, averaging around eleven meters of rain a year."],
+  ["Driest","Parts of Chile's Atacama Desert can go years without a single measurable drop of rain."],
+  ["Snowflakes","Almost every snowflake has six sides, because of the way water molecules lock together when they freeze."],
+  ["Same storm","Hurricanes, typhoons and cyclones are the same kind of storm. They just get different names depending on which ocean they're in."],
+  ["Fastest gust","The fastest wind gust ever measured outside a tornado was 253 miles an hour, on Barrow Island in Australia, during Cyclone Olivia in 1996."],
+  ["Lightning count","Lightning strikes somewhere on Earth roughly 40 to 50 times every single second."],
+  ["Thunder math","Count the seconds between a lightning flash and the thunder, then divide by five. That's roughly how many miles away the strike was."],
+  ["Giant hail","The biggest hailstone on record in the United States fell in Vivian, South Dakota, in 2010. It was eight inches across."],
+  ["Hurricane","The word hurricane comes from the Taíno people of the Caribbean, from their word for a storm spirit."],
+  ["Fog","Fog is just a cloud that got lazy and decided to sit on the ground."],
+  ["Tornadoes","The United States gets more tornadoes than any other country, around twelve hundred a year."],
+  ["Biggest desert","Antarctica is the largest desert on Earth. Deserts are about how little precipitation falls, not about sand."],
+  ["Rainbows","Rainbows are actually full circles. The ground just gets in the way. From an airplane, you can sometimes see the whole ring."],
+  ["Rain smell","That smell after rain has a name: petrichor. It comes from plant oils and a compound made by bacteria in the soil."],
+  ["Doppler","Doppler radar can tell whether raindrops are moving toward it or away from it, which is how forecasters spot rotation inside storms."]
+];
+const WREACT=["I did not need to know that, and now I can't stop thinking about it.","Science is incredible and also deeply upsetting.","I'm going to tell everyone at Thanksgiving. Whether they like it or not.","That's the most metal thing I've heard all day.","Nature is wild. Absolutely unhinged."];
+const PFACTS={
+  "Los Angeles":"Los Angeles is famous for June Gloom, a thick marine layer that rolls in off the Pacific in early summer.",
+  "New York":"Central Park has been keeping official weather records since 1869.",
+  "Anchorage":"On the summer solstice, Anchorage gets more than nineteen hours of daylight. In December, it gets about five and a half.",
+  "Honolulu":"Honolulu's all-time record high is only in the mid nineties Fahrenheit, thanks to the ocean and the trade winds.",
+  "Mexico City":"Mexico City sits about seventy-three hundred feet up, which is why nights there get surprisingly chilly.",
+  "Lima":"Lima is one of the driest capital cities on Earth, even though it's often wrapped in a gray coastal mist called garúa.",
+  "São Paulo":"São Paulo's old nickname is the land of drizzle.",
+  "Buenos Aires":"Buenos Aires literally means good airs, or fair winds.",
+  "Ushuaia":"Ushuaia calls itself the southernmost city in the world. It's the jumping-off point for trips to Antarctica.",
+  "Reykjavík":"Reykjavík is the northernmost capital of any country in the world.",
+  "London":"Here's a shocker: London gets less rain in a year than Rome does.",
+  "Paris":"The Eiffel Tower can grow about six inches taller on hot summer days, because the iron expands in the heat.",
+  "Madrid":"Madrid is the highest capital city in the European Union, at around two thousand feet.",
+  "Berlin":"Berlin sits farther north than Calgary, in Canada.",
+  "Moscow":"In Moscow, snow usually sticks around on the ground for about four months a year.",
+  "Cairo":"Cairo gets barely an inch of rain in a whole year.",
+  "Lagos":"Lagos doesn't get one rainy season. It gets two.",
+  "Nairobi":"Nairobi is almost on the equator, but it sits so high up that it stays pleasantly mild most of the year.",
+  "Cape Town":"When clouds pour over Table Mountain in Cape Town, locals call it the tablecloth.",
+  "Dubai":"Summer highs in Dubai regularly top a hundred and four degrees Fahrenheit.",
+  "Mumbai":"Mumbai gets most of its rain in just four monsoon months, from June to September.",
+  "Bangkok":"Bangkok is regularly ranked among the hottest big cities on the planet, on average, all year round.",
+  "Singapore":"Singapore is only about one degree north of the equator, so it's warm and humid basically every day of the year.",
+  "Beijing":"In spring, winds can blow dust from the Gobi Desert all the way into Beijing.",
+  "Seoul":"Seoul has a summer rainy season so famous it has its own name: jangma.",
+  "Tokyo":"In Japan, cherry blossom forecasts are a national event, tracked city by city every spring.",
+  "Sydney":"In Sydney, New Year's Eve fireworks happen in the middle of summer.",
+  "Auckland":"People in Auckland like to say the city can have four seasons in one day.",
+  "Yakutsk":"Yakutsk is often called the coldest city on Earth. January averages around minus thirty-eight Celsius.",
+  "Toronto":"Lake Ontario keeps Toronto a little milder in winter than the rest of southern Ontario."
+};
+const OPEN=[
+  [['A',"Good morning, good afternoon, and good evening, because somewhere on this beautiful rock, it's all three!"],['B',"You're watching yourweather.live, the planet's weather, live, all day, every day, forever. I'm Sunny Skye."],['A',"And I'm Barry Metric. Let's see what the sky is up to. It's always up to something."]],
+  [['B',"Welcome back to yourweather.live, where the forecast never sleeps!"],['A',"[laugh] Neither do we! We physically cannot! Please send help!"],['B',"Let's spin the globe!"]],
+  [['A',"It's {utc} UTC, and this is yourweather.live, broadcasting live from everywhere at once!"],['B',"I'm Sunny Skye, he's Barry Metric, and the weather is happening right now, whether you like it or not."]]
+];
+const BANTER=[
+  [['A',"Sunny, do you ever think about how we're weather anchors who have never been outside?"],['B',"Barry, I think about it every ninety seconds."],['A',"Me too. Anyway, it's lovely out there, apparently."]],
+  [['B',"Quick reminder, Barry, the green screen is not a cape."],['A',"It could be a cape."],['B',"We don't have a green screen."]],
+  [['A',"I have been forecasting for thirty years."],['B',"Barry, this network launched very recently."],['A',"Thirty years in my heart, Sunny."]],
+  [['B',"Fun fact. A big puffy cumulus cloud can weigh as much as a hundred elephants."],['A',"[gasp] Then who is holding it up?!"],['B',"Physics, Barry. Physics is holding it up."]],
+  [['A',"Sunny, what's your favorite kind of weather?"],['B',"Partly cloudy. Commitment issues, but make it weather."],['A',"I respect a sky that keeps its options open."]],
+  [['B',"Barry, the producer says to stop saying precipitationally."],['A',"That's a real word."],['B',"It is not."],['A',"It is precipitationally real."]],
+  [['A',"If you just joined us, welcome. If you never left, are you okay? Drink some water."],['B',"Hydration. It's the forecast for your body."]],
+  [['A',"They say no two snowflakes are alike."],['B',"[laugh] Who checked?!"],['A',"Someone with a lot of free time and very cold hands."]],
+  [['B',"Barry, why do you always point at the globe?"],['A',"So people know it's round."],['B',"[chuckle] Groundbreaking reporting."]],
+  [['A',"Sunny, I've got a weather joke."],['B',"Is it the one about the fog?"],['A',"I can't see where it's going."],['B',"[sigh] That's the one. It's always the one."]],
+  [['B',"Barry, the Doppler 9000 is making a weird noise."],['A',"That's just it thinking."],['B',"[gasp] It's on fire, Barry."],['A',"That's how it thinks."]],
+  [['A',"I'd like to apologize to the city of Seattle."],['B',"Why?"],['A',"No reason. Just feels like they deserve an apology."]],
+  [['B',"Gus, did you just call a cloud by its first name?"],['A',"Cumulus and I go way back."],['B',"You've never been outside."],['A',"We met online."]],
+  [['A',"June, I've been practicing my serious weather face."],['B',"Let's see it."],['A',"This is it. I'm doing it right now."],['B',"[sigh] Riveting."]],
+  [['B',"Gus, do you know what a high pressure system is?"],['A',"It's me, every time the camera turns on."]],
+  [['A',"Fun fact, June. I am made of felt."],['B',"That's not a weather fact."],['A',"It is if it rains on me."]],
+  [['B',"Viewers keep asking if we're real."],['A',"We're as real as the forecast."],['B',"So, about seventy percent?"],['A',"Seventy percent real, thirty percent chance of puppet."]],
+  [['A',"June, I'd like to say something to the wind."],['B',"Go ahead."],['A',"Stop it. Just stop."],['B',"I think that went well."]],
+  [['B',"Gus, what do you do on your day off?"],['A',"Days off?"],['B',"Right. Never mind. Forget I asked."]],
+  [['A',"I named the Doppler 9000's little beep."],['B',"[sigh] Of course you did."],['A',"His name is Kevin."],['B',"[laugh] Hi, Kevin."]],
+  [['B',"Gus, did you know weather balloons go up about twenty miles?"],['A',"And then what?"],['B',"They pop."],['A',"[gasp] That's the saddest thing I've ever heard."]],
+  [['A',"June, be honest. Am I a good forecaster?"],['B',"You're right about forty percent of the time."],['A',"[chuckle] That's a passing grade somewhere."]],
+  [['B',"Our producer says we talk about Seattle too much."],['A',"Hi, Seattle."],['B',"[sigh] Gus."],['A',"Sorry. Bye, Seattle."]],
+  [['A',"June, I've decided to become a cloud."],['B',"How's that going?"],['A',"Mostly I just float around and look gloomy."],['B',"[laugh] So, Tuesday."]],
+  [['B',"Can we talk about how the sun is ninety-three million miles away?"],['A',"And it still finds my eyes every single morning."]],
+  [['A',"I have a confession. I don't know what a millibar is."],['B',"It's a unit of air pressure, Gus."],['A',"[chuckle] I thought it was a tiny place to get a drink."]],
+];
+let order=[],oi=0;
+const nextCity=()=>{if(oi>=order.length){order=[...CITIES].sort(()=>Math.random()-.5);oi=0}return order[oi++]};
+let lead='A';
+const other=w=>w=='A'?'B':'A';
+function segCity(){
+  const c=nextCity(),L=lead,O=other(L);lead=O;
+  const s=[],me=w=>w=='A'?'a':'b',t=T(c),cd=cond(c),obs=observe(c),f=Math.random();
+  const intro=()=>pick([
+    `${c.name}! It's ${tShort(c)} there. ${cap1(t)} and ${cd}.`,`Let's swing by ${c.name}. ${cap1(t)} and ${cd} right now.`,`Okay, ${c.name}, ${c.country}. Right now? ${cap1(t)}, ${cd}.`,
+    `${NM(O)}, check this out. ${c.name}. ${cap1(t)} and ${cd}.`,`Over in ${c.name} it's ${tShort(c)}. ${cap1(t)}, and ${cd}.`,`Next up, ${c.name}! Currently ${t} and ${cd}.`,
+    `Taking you to ${c.name}, where it's ${t} and ${cd}.`,`Here's ${c.name} for you. ${cap1(cd)}, ${t}.`,`Let's go to ${c.name}! ${cap1(t)}. ${cap1(cd)}.`,`Say hello to ${c.name}. It's ${t} out there and ${cd}.`,
+    `Pinging ${c.name}. And it's ${t}, ${cd}.`,`Bonjour, hola, hello, ${c.name}! ${cap1(t)} and ${cd}.`]);
+  if(f<.2){ /* Q&A: the other anchor asks */
+    s.push({who:O,text:pick([`${NM(L)}, how's it looking in ${c.name}?`,`What's the deal in ${c.name}, ${NM(L)}?`,`Okay ${NM(L)}, ${c.name}. Go.`,`Somebody tell me about ${c.name}.`,`${NM(L)}, I have a friend in ${c.name}. How's the weather?`]),city:c,shot:'globe'});
+    s.push({who:L,text:pick([`${c.name}? ${cap1(t)} and ${cd}.`,`Glad you asked. ${cap1(t)}, ${cd}.`,`Right now it's ${t}, and ${cd}.`,`${cap1(cd)}, ${t}. Tell your friend.`]),city:c,shot:me(L),gest:1});
+    s.push({who:O,text:quip(c),city:c,shot:me(O)});
+    if(obs)s.push({who:L,text:obs,city:c,shot:'two'});
+    if(Math.random()<.4)s.push({who:L,text:outlook(c),city:c,shot:'two'});
+  }else if(f<.38&&prevCity&&prevCity!==c&&Math.abs(U(c.t)-U(prevCity.t))>=(UF?15:8)){ /* contrast with the last stop */
+    const df=Math.abs(U(c.t)-U(prevCity.t)),warm=U(c.t)>U(prevCity.t);
+    s.push({who:L,text:pick([`From ${prevCity.name} to ${c.name}! ${df} degrees ${warm?'warmer':'colder'}, just like that. It's ${t} and ${cd}.`,`Big change of scenery. ${c.name} is ${df} degrees ${warm?'warmer':'colder'} than ${prevCity.name}. ${cap1(t)}, ${cd}.`,`Leaving ${prevCity.name} behind for ${c.name}, where it's ${t} and ${cd}. ${warm?'Ahh, thaw.':'Brr, pack a coat.'}`]),city:c,shot:'globe',gest:1});
+    s.push({who:O,text:quip(c),city:c,shot:me(O)});
+    if(Math.random()<.3)s.push({who:L,text:outlook(c),city:c,shot:'two'});
+  }else if(f<.55){ /* quick hit */
+    s.push({who:L,text:intro(),city:c,shot:'globe',gest:1});
+    s.push({who:O,text:quip(c),city:c,shot:me(O)});
+    if(obs)s.push({who:L,text:obs,city:c,shot:me(L)});
+  }else{ /* full report */
+    if(Math.random()<.35)s.push({who:O,text:pick([`${NM(L)}, where are we headed?`,`Alright ${NM(L)}, take us somewhere.`,`Where to next, ${NM(L)}?`,`${NM(L)}, what've you got for me?`,`Spin the globe, ${NM(L)}!`,`Surprise me, ${NM(L)}.`,`Where are we off to?`,`Take it away, ${NM(L)}.`]),city:c,shot:me(O)});
+    s.push({who:L,text:intro(),city:c,shot:'globe',gest:1});
+    s.push({who:O,text:quip(c),city:c,shot:me(O)});
+    if(PFACTS[c.name]&&!SEEN.has('fact:'+c.name)&&Math.random()<.5){SEEN.set('fact:'+c.name,1);s.push({who:L,text:pick(['Fun fact. ','Oh, here\'s a fun one. ','You know what\'s wild? ','Quick fact for you. ','Little bit of trivia. ','Okay, nerd moment. '])+PFACTS[c.name],city:c,shot:'two'},{who:O,text:pick(REACT),city:c,shot:me(O)})}
+    else if(obs)s.push({who:Math.random()<.5?L:O,text:obs,city:c,shot:'two'});
+    const who=Math.random()<.7?L:O;if(Math.random()<.55||!obs)s.push({who,text:outlook(c),city:c,shot:'two'});
+    if(Math.random()<.3)s.push({who:other(who),text:pick(ACKS),city:c,shot:me(other(who))});
+  }
+  prevCity=c;return s;
+}
+function segRadar(){
+  const wet=CITIES.filter(c=>['rain','storm','snow'].includes(cat(c.code))),c=wet.length?pick(wet):pick(CITIES),isWet=wet.includes(c);
+  const g={type:'radar',city:c};
+  return[
+    {who:'A',text:pick(["Let's fire up the Doppler 9000! It cost more than this entire building.","Time for radar! June, warm up the Doppler 9000. Gently. It's sensitive.","Roll the radar! I've been waiting all hour for this!","Doppler 9000, my old friend. Show us the sky.",`Let's look at the radar over ${c.name}.`,"Radar time. Everybody lean in. Not too close.","Kevin? Fire it up. That's what we call the radar."]),gfx:g,city:c},
+    {who:'B',text:isWet?`There it is, ${cat(c.code)=='snow'?'snow':'rain'} lighting up the map around ${c.name}. ${pick(["Green means rain. Yellow means more rain. Red means cancel your plans.","Those colors are not a vibe. They are a warning.","That blob has a name, and its name is Wet."])}`:`Radar's quiet around ${c.name} right now. ${pick(["Suspiciously quiet.","The sky is plotting something.","Enjoy it. Nature is just loading."])}`,gfx:g,city:c},
+    {who:'A',text:pick(["Every color on this map is real, live radar. Unlike my hair.","If you see red over your house, close the windows and rethink your afternoon.","Radar works by bouncing radio waves off raindrops. Basically, we yell at the sky and listen for the echo.","That loop is the last half hour or so, so you can see which way it's moving.","Watch the colors move. That's where the weather is headed next.","Beautiful machine. Ugly weather. Sometimes both."]),gfx:g,city:c}
+  ];
+}
+function segChart(){
+  const c=nextCity(),g={type:'chart',city:c};
+  return[
+    {who:pick(['A','B']),text:pick([`Let's break down the next five days in ${c.name}. Data is beautiful, and so am I.`,`Chart time! ${c.name}, your next five days, in glorious high definition.`]),gfx:g,city:c},
+    {who:'B',text:outlook(c),gfx:g,city:c},
+    {who:'A',text:quip(c),gfx:g,city:c}
+  ];
+}
+function segRank(){
+  const s=[...CITIES].sort((a,b)=>b.t-a.t),hot=s[0],cold=s[s.length-1],g={type:'rank'};
+  return[
+    {who:'B',text:pick(["It's time for the Big Board! Who's baking, and who's freezing?!","Big Board time! Hottest and coldest on the planet, right now.","Let's check the Big Board. Somebody's sweating, somebody's shivering.","The Big Board! Let's see who's suffering today."]),gfx:g},
+    {who:'A',text:`Leading the sweat league, it's ${hot.name}, at ${deg(hot)}. ${quip(hot)}`,gfx:g,city:hot},
+    {who:'B',text:`And down at the bottom, shivering, it's ${cold.name}, at ${T(cold,1)}. ${quip(cold)}`,gfx:g,city:cold}
+  ];
+}
+let fi=Math.floor(Math.random()*WFACTS.length);
+function segFact(){
+  const f=WFACTS[fi++%WFACTS.length],g={type:'fact',fact:f};
+  return[{who:'B',text:pick(["It's time for a weather fact! Brace yourselves.","Weather fact! Gus, hold my coffee.","Fact attack! Everybody sit down.","Okay, this one blew my mind. Weather fact.","You're going to want to hear this. Weather fact time.","Gus, cancel your plans. It's weather fact o'clock."]),gfx:g},{who:'A',text:f[1],gfx:g},{who:'B',text:pick(WREACT),gfx:g}];
+}
+function segRound(){
+  const s=[{who:'A',text:"Lightning round! A quick spin around the planet. Go, go, go!",shot:'two'}];
+  for(let i=0;i<4;i++){const c=nextCity();s.push({who:i%2?'A':'B',text:pick([`${c.name}, ${say(U(c.t))} and ${cond(c)}.`,`${c.name}? ${cap1(cond(c))}, ${say(U(c.t))}.`,`${c.name}, ${cond(c)}, ${say(U(c.t))}!`]),city:c,shot:'globe'})}
+  s.push({who:'B',text:"And that's the world! Well, a good chunk of it.",shot:'wide'});return s;
+}
+/* ---------- more segments: history, holidays, travel, hot takes, weatherscopes, breaking ---------- */
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const HISTORY=[
+  [1,4,1998,"The Great Ice Storm","Days of freezing rain coated Quebec, Ontario and the northeastern United States in ice, and millions of people lost power."],
+  [1,12,1888,"The Children's Blizzard","A sudden blizzard swept the Great Plains on a mild morning and caught thousands of people outdoors."],
+  [1,22,1943,"Spearfish, South Dakota","The temperature jumped 49 degrees Fahrenheit in two minutes, from minus 4 to 45, thanks to a warm chinook wind."],
+  [1,28,1977,"The Buffalo Blizzard","Hurricane-force gusts and blowing snow shut down Buffalo, New York, for days."],
+  [2,6,1978,"The Blizzard of '78","A monster nor'easter buried New England and stranded drivers on the highways around Boston."],
+  [2,15,2021,"The Texas Freeze","A brutal Arctic outbreak knocked out power for millions of people across Texas."],
+  [3,11,1888,"The Great Blizzard of 1888","Parts of the Northeast got around four feet of snow, with drifts reportedly reaching rooftops."],
+  [3,12,1993,"The Storm of the Century","One massive storm dumped snow from Alabama to Maine and spun up tornadoes in Florida."],
+  [3,18,1925,"The Tri-State Tornado","The deadliest tornado in US history tore across Missouri, Illinois and Indiana."],
+  [4,14,1921,"Silver Lake, Colorado","About 76 inches of snow fell in 24 hours, a long-standing US record."],
+  [4,27,2011,"The 2011 Super Outbreak","More than 300 tornadoes touched down across the South in just a few days."],
+  [5,3,1999,"The Bridge Creek-Moore Tornado","Doppler radar measured winds around 300 miles an hour inside this Oklahoma tornado, among the fastest ever recorded."],
+  [6,29,2021,"Lytton, British Columbia","Lytton hit 121 degrees Fahrenheit, the hottest temperature ever recorded in Canada."],
+  [7,10,1913,"Furnace Creek, Death Valley","The thermometer reached 134 degrees Fahrenheit, still the official world record."],
+  [7,19,2022,"Britain Hits 40","The United Kingdom recorded 40 degrees Celsius for the first time ever."],
+  [7,21,1983,"Vostok Station, Antarctica","Scientists measured minus 128.6 degrees Fahrenheit, the coldest temperature ever recorded on Earth."],
+  [8,24,1992,"Hurricane Andrew","Andrew slammed into South Florida as a Category 5 hurricane."],
+  [8,29,2005,"Hurricane Katrina","Katrina made landfall on the Gulf Coast and flooding swamped much of New Orleans."],
+  [9,2,1935,"The Labor Day Hurricane","The most intense hurricane ever to hit the United States struck the Florida Keys."],
+  [9,8,1900,"The Galveston Hurricane","The deadliest natural disaster in US history struck Galveston, Texas."],
+  [10,15,1987,"The Great Storm of 1987","Hurricane-force winds roared across southern England overnight and flattened around fifteen million trees."],
+  [10,29,2012,"Superstorm Sandy","Sandy came ashore in New Jersey and pushed a record storm surge into New York City."],
+  [11,10,1975,"The Edmund Fitzgerald","The freighter went down in a ferocious storm on Lake Superior. Yes, the one from the song."],
+  [11,11,1911,"The Great Blue Norther","A violent cold front swept the central US, and some cities went from record highs to record lows in a single day."],
+  [12,23,2022,"Winter Storm Elliott","A historic blizzard paralyzed Buffalo, New York, over the Christmas weekend."],
+  [12,26,1999,"Windstorm Lothar","Hurricane-force winds tore across France, Switzerland and Germany on Boxing Day."]
+];
+let lastHist=null;
+function historyPick(){
+  const now=new Date(),doy=(m,d)=>Math.floor((Date.UTC(2001,m-1,d)-Date.UTC(2001,0,1))/864e5),today=doy(now.getMonth()+1,now.getDate());
+  const scored=HISTORY.filter(h=>h!==lastHist).map(h=>{let dd=doy(h[0],h[1])-today;if(dd<-182)dd+=365;if(dd>182)dd-=365;return{h,dd}}).sort((a,b)=>Math.abs(a.dd)-Math.abs(b.dd));
+  const r=pick(scored.slice(0,4));lastHist=r.h;return r;
+}
+function segHistory(){
+  const {h,dd}=historyPick(),when=dd===0?`On this very day in ${h[2]}`:`Back on ${MONTHS[h[0]-1]} ${h[1]}, ${h[2]}`,g={type:'history',h};
+  return[
+    {who:'A',text:pick(["Let's open the weather history vault! June, the dust.","Time travel time! Weather history, with your hosts, who were not alive then.","Into the vault we go. Mind the cobwebs.","Weather history! Let's go way back.","June, grab the vault key. It's history time."]),gfx:g},
+    {who:'B',text:`${when}: ${h[3]}. ${h[4]}`,gfx:g},
+    {who:'A',text:pick(["And people think today is dramatic.","History is just weather that happened a long time ago, and it was wild.","I'd like to formally apologize to everyone who lived through that.","Nature, take a day off. Please."]),gfx:g}
+  ];
+}
+function holidays(y){
+  const nth=(m,dow,n)=>{const d=new Date(y,m,1);let c=0;while(true){if(d.getDay()==dow&&++c==n)return new Date(d);d.setDate(d.getDate()+1)}};
+  const lastMon=m=>{const d=new Date(y,m+1,0);while(d.getDay()!=1)d.setDate(d.getDate()-1);return d};
+  const easter=(()=>{const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;return new Date(y,mo-1,da)})();
+  return[["New Year's Day",new Date(y,0,1),'party'],["Valentine's Day",new Date(y,1,14),'love'],["St. Patrick's Day",new Date(y,2,17),'green'],["Easter",easter,'spring'],["Mother's Day",nth(4,0,2),'family'],["Memorial Day",lastMon(4),'bbq'],["Father's Day",nth(5,0,3),'family'],["the Fourth of July",new Date(y,6,4),'fireworks'],["Labor Day",nth(8,1,1),'bbq'],["Halloween",new Date(y,9,31),'spooky'],["Thanksgiving",nth(10,4,4),'family'],["Christmas",new Date(y,11,25),'xmas'],["New Year's Eve",new Date(y,11,31),'party']];
+}
+function nextHoliday(){
+  const now=new Date(),t0=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  const all=[...holidays(now.getFullYear()),...holidays(now.getFullYear()+1)].map(([n,d,k])=>({n,k,days:Math.round((d-t0)/864e5)})).filter(x=>x.days>=0).sort((a,b)=>a.days-b.days);
+  return all[0];
+}
+function segHoliday(){
+  const h=nextHoliday(),snow=CITIES.filter(c=>cat(c.code)=='snow'),cold=[...CITIES].sort((a,b)=>a.t-b.t),warm=[...CITIES].sort((a,b)=>b.t-a.t);
+  const count=h.days===0?`It's ${h.n}! Today!`:h.days===1?`${h.n} is tomorrow!`:`Only ${h.days} days until ${h.n}!`;
+  let watch;
+  if(h.k=='xmas')watch=snow.length?`White Christmas watch! Right now it's snowing in ${snow.slice(0,3).map(c=>c.name).join(' and ')}. ${snow.length>1?'Somebody hire those cities a choir.':'Somebody hire that city a choir.'}`:`White Christmas watch! Nobody on our map is getting snow right now. The coldest spot is ${cold[0].name}, at ${deg(cold[0])}. Close enough.`;
+  else if(h.k=='spooky')watch=`Spooky weather watch: the creepiest skies on our map belong to ${(CITIES.find(c=>cat(c.code)=='fog')||cold[0]).name}. Boo.`;
+  else if(h.k=='fireworks'||h.k=='bbq')watch=`Grill report: the best barbecue weather on the planet right now is in ${warm.find(c=>['clear','partly'].includes(cat(c.code))&&c.t<33)?.name||warm[0].name}.`;
+  else if(h.k=='love')watch=`Romance report: the most romantic sky right now is over ${(CITIES.find(c=>['clear','partly'].includes(cat(c.code))&&c.t>15&&c.t<26)||warm[3]).name}. Smooch responsibly.`;
+  else if(h.k=='party')watch=`Party forecast: if you're celebrating in ${cold[0].name}, wear seventeen layers. ${deg(cold[0])} out there.`;
+  else watch=`Family forecast: plan the picnic for ${(CITIES.find(c=>['clear','partly'].includes(cat(c.code))&&c.t>18&&c.t<28)||warm[4]).name} and the board games for ${cold[0].name}.`;
+  const g={type:'holiday',h,watch};
+  return[{who:'B',text:`Holiday Desk! ${count}`,gfx:g},{who:'A',text:watch,gfx:g},{who:'B',text:pick(["I'm emotional. I'm a puppet and I'm emotional.","Mark your calendars! Then mark them again, in pen.","The countdown is on and I am not prepared."]),gfx:g}];
+}
+function segTravel(){
+  const score=c=>{const k=cat(c.code);let s=-Math.abs(c.t-24);if(k=='clear'||k=='partly')s+=6;if(k=='rain'||k=='fog')s-=6;if(k=='storm'||k=='snow')s-=10;return s};
+  const r=[...CITIES].sort((a,b)=>score(b)-score(a)),go=r[0],no=r[r.length-1],g={type:'travel',go,no};
+  return[
+    {who:'A',text:pick(["It's the Travel Desk! Where should you go right now, and where should you absolutely not?","Travel Desk time! Grab your passport, and maybe a snack."]),gfx:g},
+    {who:'B',text:`${pick([`Pack your bags for ${go.name}!`,`If you can get there, go to ${go.name}.`,`Today's dream destination is ${go.name}.`,`Book a flight to ${go.name}.`])} It's ${T(go)} and ${cond(go)}. ${pick(["Absolutely dreamy.","I'd go. I can't. But I'd go.","Bring sunglasses and zero worries.","Perfect. Suspiciously perfect.","Book it. Book it right now.","Tell your boss you have a cold. A sunny one."])}`,gfx:g,city:go},
+    {who:'A',text:`${pick([`And do not, under any circumstances, go to ${no.name}.`,`Meanwhile, maybe skip ${no.name} today.`,`And whatever you do, avoid ${no.name}.`,`Hard pass on ${no.name}.`])} ${cap1(T(no))}, ${cond(no)}. ${pick(["Stay home. Make soup.","Not today. Maybe not this year.","Even the pigeons left.","The tourism board is crying.","Postpone. Reschedule. Hide."])}`,gfx:g,city:no}
+  ];
+}
+const HOTTAKES=[
+  ["Rain is cozy.",[['A',"Rain is just the sky being rude. Rain is cozy? Rain is soggy socks!"],['B',"Blanket, tea, rain on the window. Case closed."],['A',"[sigh] Fine. Rain is cozy. Indoors. Only indoors."]]],
+  ["Snow is magical.",[['A',"Snow is cold sky dandruff, Sunny."],['B',"Magical, Barry! Snowmen! Snow angels!"],['A',"Snow angels are just lying on the ground on purpose."]]],
+  ["Summer is the best season.",[['A',"Summer is a three-month sweat montage."],['B',"Ice cream! Beaches! Long days!"],['A',"I'm a puppet. I'm made of felt. Summer is my nemesis."]]],
+  ["Fog is mysterious.",[['A',"Fog is a cloud that gave up."],['B',"It's moody! It's cinematic!"],['A',"It's a cloud lying down on the job, Sunny."]]],
+  ["Thunderstorms are thrilling.",[['A',"Thunder is the sky dropping furniture."],['B',"The flashes! The drama! The rumbles!"],['A',"And everyone stays inside. That part I support."]]],
+  ["Clouds are the best part of the sky.",[['A',"Clouds block the sun, June. They're the sky's screensaver."],['B',"They're fluffy! They make shapes! That one's a bunny!"],['A',"That one's a lawsuit. It's shaped like a trademarked mouse."]]],
+  ["Hail is fun.",[['A',"Hail is the sky throwing rocks at my car."],['B',"It's free ice, Gus!"],['A',"It's free dents, June."]]],
+  ["Winter beats summer.",[['A',"Winter means sweaters. Big, cozy sweaters."],['B',"Winter means scraping ice off a windshield at six in the morning."],['A',"In a sweater, though."]]],
+  ["Drizzle is worse than a downpour.",[['A',"Drizzle is rain that can't commit."],['B',"At least a downpour is honest!"],['A',"See, we agree. Drizzle is the worst."],['B',"[laugh] I did not expect that."]]],
+  ["Wind is underrated.",[['A',"Wind ruins every hairstyle I've ever loved."],['B',"Wind powers turbines, dries laundry, flies kites!"],['A',"It also stole my toupee in 2019. Allegedly."]]]
+];
+let hti=Math.floor(Math.random()*HOTTAKES.length);
+function segHotTake(){
+  const [take,lines]=HOTTAKES[hti++%HOTTAKES.length],g={type:'hottake',take};
+  return[{who:'B',text:pick([`It's time for Hot Takes! Today's take: ${take}`,`Hot Takes! Here's one. ${take}`,`Hot Take time. Gus, brace yourself. ${take}`,`Okay, Hot Takes. I'm just going to say it. ${take}`]),gfx:g},...lines.map(([who,text])=>({who,text,gfx:g})),{who:'B',text:pick(["Vote in the comments! We can't read them. But vote!","Tell us who's right in the chat. It's me.","Agree to disagree. Mostly disagree.","We'll settle this next hour. We won't."]),gfx:g}];
+}
+const SIGNS=['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'];
+const SCOPE={clear:["sunny and bold. Today you shine. Wear sunscreen on your ego.","clear skies ahead. Say yes to the thing. Not that thing. The other thing."],partly:["partly cloudy. You'll have doubts by lunch and confidence by dinner.","some sun, some clouds. Keep a light jacket and a backup plan."],cloud:["overcast. Lay low, eat carbs, avoid big decisions.","gray and thoughtful. Great day to finally answer those texts."],fog:["foggy. Nobody can see what you're up to, so make it good.","murky. Trust your gut, not your GPS."],rain:["rainy. Something will splash you, emotionally or literally.","showers. Cleanse your life. And your gutters."],snow:["snowy. Slow down, cozy up, and do not lick anything metal.","flurries of chaos. Embrace the drift."],storm:["stormy. Big energy. Stay indoors and unplug your drama.","thunder in your soul. Channel it into cleaning the fridge."]};
+function segScope(){
+  const signs=[...SIGNS].sort(()=>Math.random()-.5).slice(0,3),g={type:'scope',signs:[]};
+  const lines=[{who:'A',text:"It's time for your Weatherscopes! The stars are in the sky, and so is the weather.",gfx:g}];
+  signs.forEach((sg,i)=>{const c=pick(CITIES),txt=`${sg}! Your weather twin today is ${c.name}: ${pick(SCOPE[cat(c.code)]||SCOPE.partly)}`;g.signs.push([sg,c.name]);lines.push({who:i%2?'A':'B',text:txt,gfx:g,city:c})});
+  lines.push({who:'B',text:"Weatherscopes are for entertainment only. The weather part is real, though.",gfx:g});
+  return lines;
+}
+function severe(){
+  return CITIES.filter(c=>c.code>=95||c.code==82||c.code==75||c.code==86||c.t>=45||c.t<=-40).sort((a,b)=>(b.code>=95)-(a.code>=95));
+}
+function segSoCal(){
+  const by=z=>SOCAL.filter(c=>c.zone==z),beach=by('beach').sort((a,b)=>b.t-a.t),desert=by('desert')[0],mtn=by('mountains')[0],la=SOCAL.find(c=>c.name=='Downtown LA'),g={type:'socal'};
+  const spread=U(desert.t)-U(mtn.t);
+  return[
+    {who:'A',text:pick(["SoCal Desk! Our home turf. Beaches, deserts, mountains, and traffic, all in one forecast.","Let's check in on Southern California, where the weather is great and everyone wants you to know it."]),gfx:g,city:la},
+    {who:'B',text:pick([`Beach report! ${beach[0].name} leads the coast at ${say(U(beach[0].t))} degrees, with ${desc(beach[0])}. ${beach[beach.length-1].name} is the coolest beach at ${say(U(beach[beach.length-1].t))}.`,`Down at the beach, ${beach[0].name} wins today. ${cap1(T(beach[0]))} and ${cond(beach[0])}. ${beach[beach.length-1].name} brings up the rear at ${say(U(beach[beach.length-1].t))}.`,`If you're hitting the sand, ${beach[0].name} is your spot at ${say(U(beach[0].t))}. ${beach[beach.length-1].name}? A little cooler, ${say(U(beach[beach.length-1].t))}.`,`Coast check! Warmest beach is ${beach[0].name}, ${say(U(beach[0].t))}. Coolest is ${beach[beach.length-1].name}, ${say(U(beach[beach.length-1].t))}. Bring a towel either way.`]),gfx:g,city:beach[0]},
+    {who:'A',text:`Downtown L.A.? ${cap1(T(la))} and ${cond(la)}. ${pick(["Freeways moving at a brisk four miles an hour.","Perfect weather to sit in traffic and think about your choices.","Sunglasses on. Always. Even at night."])}`,gfx:g,city:la},
+    {who:'B',text:pick([`And the showdown: Palm Springs at ${say(U(desert.t))}, Big Bear at ${say(U(mtn.t))}. That's a ${Math.abs(spread)} degree gap in about an hour's drive.`,`Desert versus mountains! Palm Springs, ${say(U(desert.t))}. Big Bear, ${say(U(mtn.t))}. ${Math.abs(spread)} degrees apart.`,`Here's the wild part. Big Bear is ${say(U(mtn.t))}, and Palm Springs, right down the road, is ${say(U(desert.t))}.`,`Want ${say(U(mtn.t))}? Go to Big Bear. Want ${say(U(desert.t))}? Palm Springs. Same afternoon.`])+' '+pick(["Pick your fighter.","Pack shorts and a parka. Both.","Only in SoCal.","Southern California, everybody.","Choose your own adventure.","Why not both?"]),gfx:g,city:mtn}
+  ];
+}
+function segLocal(){
+  const c=LOCAL,g={type:'local',city:c};
+  return[
+    {who:'B',text:`Shout-out to our viewer in ${c.name}! Here's your personal forecast. We see you. Not in a creepy way.`,city:c,shot:'globe',gfx:null},
+    {who:'A',text:`So right now in ${c.name}, it's ${T(c)} and ${cond(c)}. ${quip(c)}`,city:c,shot:'a'},
+    {who:'B',text:outlook(c),city:c,shot:'b'}
+  ];
+}
+let lastBreak=0,segCount=0;
+function segBreaking(c){
+  lastBreak=Date.now();const g={type:'breaking',city:c};
+  const what=c.code>=95?'thunderstorms':c.code==82?'violent downpours':cat(c.code)=='snow'?'heavy snow':c.t>=45?'extreme heat':'extreme cold';
+  const safety=c.code>=95?"If you're there: when thunder roars, go indoors.":cat(c.code)=='snow'?"If you're there: stay off the roads if you can.":c.t>=45?"If you're there: stay in the shade, drink water and check on your neighbors.":c.code==82?"If you're there: never drive through flooded roads.":"If you're there: cover your skin and keep trips outside short.";
+  return[
+    {who:'A',text:`This just in! Breaking weather! ${pick(["Everybody stay calm!","I am extremely calm!","Sunny, hold my coffee!"])}`,breaking:g,city:c,shot:'a'},
+    {who:'B',text:`We're tracking ${what} in ${c.name}, ${c.country}. Right now it's ${deg(c)}.`,breaking:g,city:c,shot:'globe'},
+    {who:'B',text:safety,breaking:g,city:c,shot:'b'},
+    {who:'A',text:pick(["We'll keep an eye on it. Both eyes. All four of our eyes.","Stay safe out there. We mean it. Puppets care."]),breaking:g,city:c,shot:'two'}
+  ];
+}
+
+/* ---------- more segments: word of the day, wind watch, would you rather, around the clock ---------- */
+const WORDS=[
+ ["Petrichor","the earthy smell when rain hits dry ground. It comes from plant oils and a soil chemical called geosmin."],
+ ["Graupel","soft little pellets of snow that are part ice, part snowflake. Like tiny frozen popcorn."],
+ ["Derecho","a long-lived, straight-line windstorm that can race across hundreds of miles with hurricane-force gusts."],
+ ["Haboob","a giant wall of dust pushed ahead of a thunderstorm. It looks like the desert is rolling toward you."],
+ ["Virga","rain that falls from a cloud but evaporates before it reaches the ground. Rain that gives up halfway."],
+ ["Sundog","a bright spot of light beside the sun, made when sunlight bends through ice crystals high in the sky."],
+ ["Thundersnow","a thunderstorm that drops snow instead of rain. Lightning and snowflakes at the same time."],
+ ["Microburst","a sudden, powerful blast of air shooting down out of a thunderstorm and spreading out at the ground."],
+ ["Dew point","the temperature the air has to cool to before it's full of moisture. Higher dew point, stickier day."],
+ ["Bomb cyclone","a storm whose central pressure drops super fast, at least 24 millibars in 24 hours."],
+ ["Atmospheric river","a long, narrow stream of moisture in the sky that can carry more water than the Mississippi River."],
+ ["Mammatus clouds","pouchy, bubbly clouds that hang from the bottom of a storm cloud. They look like bubble wrap."],
+ ["Fogbow","a rainbow made in fog. The droplets are so tiny that the colors wash out, so it's almost white."],
+ ["Diamond dust","tiny ice crystals floating in very cold, clear air, sparkling in the sunlight like glitter."],
+ ["Santa Ana winds","hot, dry winds that blow from the desert toward the Southern California coast, mostly in fall and winter."],
+ ["Chinook","a warm, dry wind that rushes down the side of a mountain and can melt snow incredibly fast."],
+ ["Lake-effect snow","snow made when cold air passes over a warmer lake, picks up moisture, and dumps it downwind."],
+ ["Inversion","when the air gets warmer as you go up instead of colder, trapping fog and haze near the ground."],
+ ["Squall line","a long line of thunderstorms marching together, often with strong winds right at the front."],
+ ["Heat burst","a rare blast of hot, dry air from a dying thunderstorm, sometimes at night."],
+ ["Gustnado","a short-lived spinning whirl of wind along the front edge of a storm. Tornado's little cousin."],
+ ["Polar vortex","a big area of very cold air that circles high above the poles. Sometimes it wobbles south and says hello."]];
+let wi=Math.floor(Math.random()*WORDS.length);
+function segWord(){
+  const [w,d]=WORDS[wi++%WORDS.length],g={type:'word',w,d};
+  return[{who:'B',text:pick(["It's time for the Weather Word of the Day!","Weather Word of the Day! Gus, sit up straight.","Vocabulary time, everybody. Weather Word of the Day!","Gus, it's my favorite segment. Weather Word of the Day!"]),gfx:g},
+    {who:'A',text:pick([`Today's word is ${w}.`,`Our word today: ${w}.`,`Ooh. ${w}.`]),gfx:g},
+    {who:'B',text:`${w} is ${d}`,gfx:g},
+    {who:'A',text:pick(["Use it at dinner tonight. Impress absolutely no one.","I'm going to say that word all day now. You've been warned.","[chuckle] I knew that. I absolutely did not know that.","That's going straight into my vocabulary. Right next to precipitationally.","Beautiful word. Ugly weather, sometimes. Beautiful word."]),gfx:g}];
+}
+function segWind(){
+  const w=[...CITIES].filter(c=>c.wind!=null).sort((a,b)=>b.wind-a.wind).slice(0,3),top=w[0],g={type:'wind',w};
+  if(!top||top.wind<15)return segCity();
+  return[{who:'A',text:pick(["Wind Watch! Who's getting blown around right now?","Time for Wind Watch. Hold onto something.","Wind Watch! Let's find the breeziest spot on the planet."]),gfx:g},
+    {who:'B',text:`The windiest place on our list right now is ${top.name}, with winds around ${windSay(top)}. ${pick(["Umbrellas there are basically kites.","Hair stylists in "+top.name+" are crying.","That's a lean-into-it kind of wind.","Secure your patio furniture. And your hat. And your dignity."])}`,gfx:g,city:top},
+    {who:'A',text:`Also blustery: ${w[1].name} and ${w[2].name}. ${pick(["Stay grounded, everybody.","Wind: invisible, yet so rude.","If you see a flying lawn chair, that's not weather. That's a warning."])}`,gfx:g}];
+}
+function segWyr(){
+  const pool=[...CITIES].filter(c=>c.t!=null).sort(()=>Math.random()-.5);let a=pool[0],b=pool.find(c=>Math.abs(c.t-a.t)>=14)||pool[1];
+  const score=c=>-Math.abs(c.t-22)+(['clear','partly'].includes(cat(c.code))?5:0)-(['storm','snow','rain'].includes(cat(c.code))?5:0),bp=score(a)>=score(b)?a:b,ap=bp===a?b:a,g={type:'wyr',a,b};
+  return[{who:'A',text:`Would You Rather! June, would you rather be in ${a.name}, where it's ${T(a)} and ${cond(a)}, or ${b.name}, at ${T(b)} and ${cond(b)}?`,gfx:g},
+    {who:'B',text:`${bp.name}. ${pick(["Easy. No contest.","I don't even have to think about it.","Obviously. Next question.","My felt is already packed."])} ${cap1(T(bp,0))} and ${cond(bp)}? Yes please.`,gfx:g,city:bp},
+    {who:'A',text:`Bold choice. I'm going with ${ap.name}. ${pick(["I like a challenge.","Somebody has to keep it interesting.","Character building, June.","Honestly, I just like the name."])}`,gfx:g,city:ap}];
+}
+function segClock(){
+  const lh=c=>new Date(Date.now()+c.off*1000).getUTCHours(),have=CITIES.filter(c=>c.off!=null);
+  const am=have.find(c=>lh(c)>=6&&lh(c)<9),lunch=have.find(c=>lh(c)>=12&&lh(c)<14),night=have.find(c=>lh(c)>=0&&lh(c)<4);
+  if(!am||!night)return segCity();const g={type:'clock',am,lunch,night};
+  return[{who:'B',text:pick(["Around the Clock! Right now, somewhere, it's every time of day.","Time for Around the Clock. The planet never sleeps, and neither do we.","Around the Clock! Let's see who's up."]),gfx:g},
+    {who:'A',text:`Good morning, ${am.name}! It's ${tShort(am)} there, ${T(am)} and ${cond(am)}. ${pick(["Coffee's on.","Rise and shine. Mostly rise.","Go get 'em."])}`,gfx:g,city:am},
+    ...(lunch?[{who:'B',text:`Lunchtime in ${lunch.name}, ${T(lunch)}. ${pick(["Eat outside if you can.","Sandwich weather? Every weather is sandwich weather.","Somebody's having noodles. I can feel it."])}`,gfx:g,city:lunch}]:[]),
+    {who:'A',text:`And shout-out to the night owls in ${night.name}, where it's ${tShort(night)}. ${pick(["Go to bed. Or stay up and watch us. Your call.","Hi, insomniacs. We see you. We're puppets, we never sleep either.","Keep it down, people are sleeping there."])}`,gfx:g,city:night}];
+}
+const lines=t=>t.map(([who,text])=>({who,text:text.replace('{utc}',$('utc').textContent),shot:'wide'}));
+/* segment order: a city report between every special, specials never repeat within the last dozen, weighted by how much we like them */
+const SPECIAL={radar:7,chart:5,banter:7,travel:4,socal:3,rank:4,hottake:4,fact:5,holiday:2,scope:2,round:4,history:4,word:5,wind:3,wyr:5,clock:4};
+let segHist=[],segN=0;
+function pickSeg(){
+  segN++;const last=segHist[segHist.length-1],last2=segHist[segHist.length-2];let k;
+  if(segN==1||segN%45==0)k='open';
+  else if(last!=='city')k='city';
+  else if(last2!=='city'&&Math.random()<.35)k='city';
+  else{const recent=new Set(segHist.slice(-24)),opts=Object.entries(SPECIAL).filter(([x])=>!recent.has(x)),list=opts.length?opts:Object.entries(SPECIAL);
+    let r=Math.random()*list.reduce((t,[,w])=>t+w,0);for(const [x,w] of list){r-=w;if(r<=0){k=x;break}}k=k||list[0][0]}
+  segHist.push(k);if(segHist.length>60)segHist.shift();return k;
+}
+let bi=Math.floor(Math.random()*BANTER.length);
+function nextSeg(){
+  const sv=severe();if(sv.length&&Date.now()-lastBreak>20*60*1000)return segBreaking(sv[0]);
+  if(LOCAL&&LOCAL.daily&&(segCount++%8)==3)return segLocal();
+  const k=pickSeg();
+  if(k=='open')return lines(pick(OPEN));
+  if(k=='banter')return lines(BANTER[bi++%BANTER.length]).map((l,i)=>({...l,shot:i?(l.who=='A'?'a':'b'):'two'}));
+  if(k=='radar')return segRadar();
+  if(k=='chart')return segChart();
+  if(k=='rank')return segRank();
+  if(k=='fact')return segFact();
+  if(k=='round')return segRound();
+  if(k=='history')return segHistory();
+  if(k=='holiday')return segHoliday();
+  if(k=='travel')return segTravel();
+  if(k=='hottake')return segHotTake();
+  if(k=='scope')return segScope();
+  if(k=='socal')return segSoCal();
+  if(k=='word')return segWord();
+  if(k=='wind')return segWind();
+  if(k=='wyr')return segWyr();
+  if(k=='clock')return segClock();
+  return segCity();
+}
+
+
+/* ---------- full-screen graphics: radar, charts, rankings, facts ---------- */
+let rmap=null,rframes=[],rlayers=[],rfi=0,rtimer=null,rhost='';
+async function radarData(){
+  try{const r=await fetch('https://api.rainviewer.com/public/weather-maps.json');const j=await r.json();rhost=j.host;rframes=(j.radar.past||[]).slice(-4);return true}catch(e){return false}
+}
+async function showRadar(c){
+  $('rlabel').innerHTML='';$('rlabel').append(c.name.toUpperCase());const sm=document.createElement('small');sm.textContent=`${WMO[c.code]} · ${U(c.t)}${UL()}`;$('rlabel').append(sm);
+  if(!window.L){$('rnone').style.display='flex';return}
+  if(!rmap){
+    rmap=L.map('rmap',{zoomControl:false,attributionControl:true,fadeAnimation:true,zoomSnap:.25});
+    const base=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:10,className:'darkmap',attribution:'© OpenStreetMap contributors'}).addTo(rmap);
+    let bErr=0;base.on('tileerror',()=>{if(++bErr<=12)setTimeout(()=>base.redraw(),4000)});
+    rmap.setView([c.lat,c.lon],5);
+  }
+  /* jump straight to the city (flying there loads every zoom level on the way and can hit the radar's request limit) */
+  rmap.invalidateSize();rmap.setView([c.lat,c.lon],5.5,{animate:false});setTimeout(()=>rmap.invalidateSize(),300);
+  const ok=await radarData();$('rnone').style.display=ok?'none':'flex';
+  if(!ok)return;
+  rlayers.forEach(l=>rmap.removeLayer(l));
+  let bad=0;
+  rlayers=rframes.map(f=>{const l=L.tileLayer(`${rhost}${f.path}/512/{z}/{x}/{y}/2/1_1.png`,{opacity:0,zIndex:5,tileSize:512,zoomOffset:-1,maxNativeZoom:7,maxZoom:10,attribution:'Weather data by <a href="https://www.rainviewer.com/">RainViewer</a>'});l.on('tileerror',()=>bad++);return l.addTo(rmap)});
+  /* if radar pieces failed (busy server or request limit), try them again once */
+  setTimeout(()=>{if(bad&&rlayers.length){bad=0;rlayers.forEach(l=>l.redraw())}},6000);
+  rfi=0;clearInterval(rtimer);
+  rtimer=setInterval(()=>{if(!rlayers.length)return;rlayers.forEach((l,i)=>l.setOpacity(i==rfi?.85:0));const f=rframes[rfi];if(f)$('rtime2').textContent=new Date(f.time*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'UTC'})+' UTC';rfi=(rfi+1)%rlayers.length},450);
+}
+function showChart(c){
+  const d=c.daily,W=1808,H=650,pad=70,top=120,bot=H-125;
+  const hi=Math.max(...d.map(x=>U(x.hi))),lo=Math.min(...d.map(x=>U(x.lo))),sp=Math.max(1,hi-lo);
+  const y=v=>bot-(v-lo)/sp*(bot-top),cw=(W-pad*2)/5;
+  let g=`<svg viewBox="0 0 ${W} ${H}"><defs><linearGradient id="bg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff6b4a"/><stop offset=".5" stop-color="#ffc531"/><stop offset="1" stop-color="#36c5f0"/></linearGradient></defs>`;
+  g+=`<text x="${W/2}" y="40" fill="#fff" font-family="Barlow Condensed" font-weight="800" font-size="52" text-anchor="middle">${esc(c.name.toUpperCase())}: THE NEXT FIVE DAYS</text>`;
+  d.forEach((x,i)=>{const cx=pad+cw*i+cw/2,yh=y(U(x.hi)),yl=y(U(x.lo));
+    g+=`<rect x="${cx-55}" y="${yh}" width="110" height="${Math.max(8,yl-yh)}" rx="16" fill="url(#bg)"/>`;
+    g+=`<text x="${cx}" y="${yh-16}" fill="#fff" font-family="Barlow Condensed" font-weight="800" font-size="46" text-anchor="middle">${U(x.hi)}°</text>`;
+    g+=`<text x="${cx}" y="${yl+44}" fill="#bfe4ff" font-family="Barlow Condensed" font-weight="700" font-size="36" text-anchor="middle">${U(x.lo)}°</text>`;
+    g+=`<text x="${cx}" y="${H-10}" fill="#fff" font-family="Barlow Condensed" font-weight="800" font-size="34" text-anchor="middle">${dayName(x.tm,i)}${x.pop>=30?' · '+x.pop+'%':''}</text>`;
+  });
+  $('chart').innerHTML=g+'</svg>';
+}
+function showRank(){
+  const s=[...CITIES].sort((a,b)=>b.t-a.t),hot=s.slice(0,6),cold=s.slice(-6).reverse(),mx=U(s[0].t),mn=U(s[s.length-1].t),sp=Math.max(1,mx-mn);
+  const row=(c,col,w)=>`<div class="rr"><span>${esc(c.name)}</span><i style="width:${Math.max(6,w*100)}%;background:${col}"></i><span>${U(c.t)}${UL()}</span></div>`;
+  $('rank').innerHTML=`<div class="rk" style="grid-template-columns:300px 1fr 1fr;align-items:center">${logoImg(PANELLOGO.rank,'max-height:420px')}<div><h3 style="color:#ff8a6a">BAKING</h3>${hot.map(c=>row(c,'linear-gradient(90deg,#ffc531,#ff6b4a)',(U(c.t)-mn)/sp)).join('')}</div><div><h3 style="color:#7fd3ff">FREEZING</h3>${cold.map(c=>row(c,'linear-gradient(90deg,#bfe9ff,#36c5f0)',(mx-U(c.t))/sp)).join('')}</div></div>`;
+}
+function showFact(f){
+  $('fact').innerHTML=`<div class="fc"><div>${logoImg(PANELLOGO.fact,'max-height:440px')}<span style="display:none">${icon(f[0]=='Lightning'||f[0]=='Lightning count'||f[0]=='Thunder math'?95:f[0]=='Snowflakes'||f[0]=='Coldest ever'?73:f[0]=='Hottest ever'||f[0]=='Driest'?0:63,1,300)}</span></div><div><div class="lab">${esc(f[0].toUpperCase())}</div><div class="tx"></div></div></div>`;
+  $('fact').querySelector('.tx').textContent=f[1];
+}
+const esc=v=>String(v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+/* sound effects made with ElevenLabs (assets/sfx), with the synthesized stingers below as a fallback */
+const SFX={},SFX_NAMES=['jingle','radar','breaking','fire','sparkle','vault','sleigh','airport','swoosh','thunder'],SFX_GAIN={swoosh:.45,thunder:.7,breaking:.8};
+let sfxLoading=false;
+function loadSfx(){
+  const ctx=K.ctx;if(!ctx||sfxLoading)return;sfxLoading=true;
+  SFX_NAMES.forEach(n=>fetch(`../assets/sfx/${n}.mp3`).then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>ctx.decodeAudioData(b)).then(buf=>{SFX[n]=buf}).catch(()=>{}));
+}
+function playSfx(n){
+  const ctx=K.ctx;if(!ctx||!sound||!SFX[n])return false;
+  const src=ctx.createBufferSource(),g=ctx.createGain();src.buffer=SFX[n];g.gain.value=SFX_GAIN[n]||.65;src.connect(g);g.connect(ctx.destination);src.start();return true;
+}
+/* synthesized stingers: no audio files needed */
+function sting(kind){
+  if(playSfx(kind))return;
+  kind={radar:'whoosh',swoosh:'whoosh',breaking:'alarm',thunder:'whoosh',fire:'jingle2',sparkle:'jingle2'}[kind]||kind;
+  const ctx=K.ctx;if(!ctx||!sound)return;const t=ctx.currentTime,out=ctx.createGain();out.gain.value=.18;out.connect(ctx.destination);
+  const tone=(f,st,d,type='triangle',v=1)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t+st);g.gain.linearRampToValueAtTime(v,t+st+.02);g.gain.exponentialRampToValueAtTime(.001,t+st+d);o.connect(g);g.connect(out);o.start(t+st);o.stop(t+st+d+.05)};
+  if(kind=='alarm'){for(let i=0;i<4;i++){tone(880,i*.3,.14,'square',.5);tone(660,i*.3+.15,.14,'square',.5)}return}
+  if(kind=='whoosh'){const n=ctx.createBufferSource(),b=ctx.createBuffer(1,ctx.sampleRate*.7,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/d.length);n.buffer=b;const f=ctx.createBiquadFilter();f.type='bandpass';f.Q.value=1.2;f.frequency.setValueAtTime(300,t);f.frequency.exponentialRampToValueAtTime(4000,t+.6);n.connect(f);f.connect(out);n.start(t);return}
+  const notes=kind=='jingle2'?[659,784,988,1319]:[523,659,784,1047];notes.forEach((f,i)=>tone(f,i*.11,.5));tone(notes[3]/2,.44,.9,'sine',.6);
+}
+const GT={word:'WEATHER WORD OF THE DAY',wind:'WIND WATCH',wyr:'WOULD YOU RATHER',clock:'AROUND THE CLOCK',socal:'SOCAL DESK',radar:'DOPPLER 9000',chart:'FORECAST-O-MATIC',rank:'THE BIG BOARD',fact:'WEATHER FACT',history:'WEATHER HISTORY VAULT',holiday:'HOLIDAY DESK',travel:'TRAVEL DESK',hottake:'HOT TAKES',scope:'WEATHERSCOPES'};
+/* segment logos sit inside the card (the title text stays in the top band) */
+const ASSET=location.port==='8004'?'https://www.yourweather.live/assets/':'../assets/';
+const SEGLOGO={scope:ASSET+'weatherscopes.png',hottake:ASSET+'hottake.png',clock:ASSET+'aroundtheclock.png',wyr:ASSET+'wouldyourather.png',word:ASSET+'wordoftheday.png',holiday:ASSET+'holidaydesk.png',wind:ASSET+'windwatch.png'};
+const PANELLOGO={rank:ASSET+'bigboard.png',fact:ASSET+'weatherfact.png',travel:ASSET+'traveldesk.png',socal:ASSET+'socaldesk.png'};
+Object.values(PANELLOGO).forEach(u=>{const i=new Image();i.src=u});
+const logoImg=(u,css)=>`<img src="${u}" alt="" style="display:block;width:100%;object-fit:contain;filter:drop-shadow(0 10px 30px #0008);${css||''}" onerror="this.style.display='none'">`;let CARDLOGO=null;
+Object.values(SEGLOGO).forEach(u=>{const i=new Image();i.src=u});
+function showCardG(big,small,lab,tx){$('gcard').innerHTML=`<div class="fc"><div class="big"></div><div><div class="lab"></div><div class="tx"></div></div></div>`;const q=s=>$('gcard').querySelector(s);
+  if(CARDLOGO){const im=document.createElement('img');im.src=CARDLOGO;im.alt='';im.style.cssText='display:block;width:100%;max-width:560px;max-height:420px;object-fit:contain;margin:0 auto;filter:drop-shadow(0 10px 30px #0008)';
+    im.onerror=()=>{im.remove();q('.big').textContent=big;if(small){const e=document.createElement('small');e.textContent=small;q('.big').append(e)}};q('.big').append(im)}
+  else{q('.big').textContent=big;if(small){const e=document.createElement('small');e.textContent=small;q('.big').append(e)}}q('.lab').textContent=lab;q('.tx').textContent=tx}
+function showTravel(g){$('travel').innerHTML=`<div class="tv" style="grid-template-columns:300px 1fr 1fr;align-items:center">${logoImg(PANELLOGO.travel,'max-height:420px')}<div class="col go" style="height:100%;box-sizing:border-box"><h3>PACK YOUR BAGS</h3><div class="city"></div><div class="wx">${icon(g.go.code,g.go.day,110)}<span></span></div></div><div class="col no" style="height:100%;box-sizing:border-box"><h3>DO NOT GO</h3><div class="city"></div><div class="wx">${icon(g.no.code,g.no.day,110)}<span></span></div></div></div>`;
+  const c=$('travel').querySelectorAll('.city'),w=$('travel').querySelectorAll('.wx span');c[0].textContent=g.go.name;c[1].textContent=g.no.name;w[0].textContent=`${U(g.go.t)}${UL()} · ${WMO[g.go.code]}`;w[1].textContent=`${U(g.no.t)}${UL()} · ${WMO[g.no.code]}`}
+let bkOn=false;
+function showBreaking(g){if(!bkOn){bkOn=true;sting('breaking');if(g.city&&g.city.code>=95)setTimeout(()=>sting('thunder'),1400)}$('bktx').textContent=`${g.city.name.toUpperCase()} · ${WMO[g.city.code]||''} · ${U(g.city.t)}${UL()}`;$('breaking').classList.add('on')}
+function hideBreaking(){if(!bkOn)return;bkOn=false;$('breaking').classList.remove('on')}
+let gfxKey=null;
+function showGfx(g){
+  const key=g.type+(g.city?g.city.name:'')+(g.fact?g.fact[0]:'')+(g.take||'')+(g.signs?g.signs.length:'')+(g.w&&g.w.name||g.w&&g.w[0]&&g.w[0].name||g.w||'')+(g.a?g.a.name:'');
+  if(key===gfxKey)return;gfxKey=key;
+  const panel=['history','holiday','hottake','scope','word','wind','wyr','clock'].includes(g.type)?'gcard':g.type;sting({radar:'radar',hottake:'fire',scope:'sparkle',wind:'swoosh',clock:'swoosh',word:'sparkle',history:'vault',holiday:g.h&&g.h.k=='xmas'?'sleigh':'jingle',travel:'airport',socal:'swoosh'}[g.type]||'jingle');
+  document.querySelectorAll('.gp').forEach(p=>p.classList.toggle('on',p.id==panel));
+  $('gtitle').textContent=GT[g.type];const LOGO={radar:[ASSET+'doppler9000.png',118,'Doppler 9000']}[g.type],isR=!!LOGO;CARDLOGO=SEGLOGO[g.type]||null;if(LOGO){const gl=$('glogo');if(!gl.src.endsWith(LOGO[0].slice(2)))gl.src=LOGO[0];gl.style.height=LOGO[1]+'px';gl.alt=LOGO[2]}$('glogo').style.display=isR?'block':'none';$('gtitle').style.display=isR?'none':'';$('gfx').classList.add('on');$('card').style.visibility='hidden';
+  if(g.type=='radar')showRadar(g.city);else if(g.type=='chart')showChart(g.city);else if(g.type=='rank')showRank();
+  else if(g.type=='history')showCardG(String(g.h[2]),MONTHS[g.h[0]-1]+' '+g.h[1],g.h[3].toUpperCase(),g.h[4]);
+  else if(g.type=='holiday')showCardG(String(g.h.days),g.h.days==1?'DAY TO GO':'DAYS TO GO',g.h.n.replace(/^the /,'').toUpperCase(),g.watch);
+  else if(g.type=='hottake')showCardG('HOT','TAKE','TODAY\'S HOT TAKE',g.take);
+  else if(g.type=='word')showCardG('ABC','WORD OF THE DAY',g.w.toUpperCase(),g.d.charAt(0).toUpperCase()+g.d.slice(1));
+  else if(g.type=='wind')showCardG(String(UF?Math.round(g.w[0].wind*.621):g.w[0].wind),(UF?'MPH':'KM/H')+' · '+g.w[0].name.toUpperCase(),'WINDIEST RIGHT NOW',g.w.map((c,i)=>`${i+1}. ${c.name}: ${UF?Math.round(c.wind*.621)+' mph':c.wind+' km/h'}`).join('\n'));
+  else if(g.type=='wyr')showCardG('?','WOULD YOU RATHER',(g.a.name+' or '+g.b.name).toUpperCase(),[g.a,g.b].map(c=>`${c.name}: ${U(c.t)}${UL()}, ${WMO[c.code]}`).join('\n'));
+  else if(g.type=='clock')showCardG('24/7','AROUND THE CLOCK','RIGHT NOW AROUND THE WORLD',[g.am,g.lunch,g.night].filter(Boolean).map(c=>`${c.name}: ${local(c)}`).join('\n'));
+  else if(g.type=='scope')showCardG('★','WEATHERSCOPES','TODAY\'S SIGNS',g.signs.map(([a,b])=>a+': weather twin '+b).join('\n'));
+  else if(g.type=='socal'){$('socal').innerHTML='<div class="sc" style="grid-template-columns:280px 1fr 1fr">'+`<div style="grid-row:1/span ${Math.ceil(SOCAL.length/2)};align-self:center">${logoImg(PANELLOGO.socal,'max-height:440px')}</div>`+SOCAL.map(c=>`<div class="r">${icon(c.code,c.day,56)}<span class="z">${c.zone}</span><span>${esc(c.name)}</span><b>${U(c.t)}°</b></div>`).join('')+'</div>'}
+  else if(g.type=='travel')showTravel(g);else showFact(g.fact);
+}
+function hideGfx(){if(!gfxKey)return;gfxKey=null;$('gfx').classList.remove('on');$('card').style.visibility='';clearInterval(rtimer)}
+
+/* ---------- voices ---------- */
+/* Kokoro (free neural voices, runs in this browser) with the browser's built-in voices as backup */
+let sound=true,voices=[];
+const KOKORO_VOICES=['am_michael','am_fenrir','am_puck','am_echo','am_eric','am_liam','am_onyx','am_adam','bm_george','bm_fable','bm_lewis','bm_daniel','af_heart','af_bella','af_nicole','af_sarah','af_nova','af_sky','af_jessica','af_river','af_kore','bf_emma','bf_isabella','bf_alice','bf_lily'];
+/* Gus now uses his natural voice (no slowed-down tape effect); the pitch slider no longer changes how fast anyone talks */
+const VSET=(()=>{const d={v:2,A:{voice:'am_michael',pitch:1,speed:1.05},B:{voice:'af_heart',pitch:1.05,speed:1.04}};try{const s=JSON.parse(localStorage.getItem('ywl-voices'));if(s&&s.A&&s.B){if(s.v!==2){s.A.pitch=1;s.A.speed=1.05}return{v:2,A:{...d.A,...s.A},B:{...d.B,...s.B}}}}catch(e){}return d})();
+const saveV=()=>{try{localStorage.setItem('ywl-voices',JSON.stringify(VSET))}catch(e){}};
+/* delivery: each sentence is voiced on its own, so excited bits run hotter, questions slow a touch,
+   quick reactions snap, and the pauses between sentences vary like real speech */
+const ENDQ=/["'”’)]*$/;
+const chunksOf=(t,merge=true)=>{const raw=t.split(/(?<=[.!?…]["'”’)]*)\s+/).map(x=>x.trim()).filter(Boolean),out=[];
+  for(const x of raw){if(merge&&out.length&&out[out.length-1].length<5)out[out.length-1]+=' '+x;else if(out.length&&/^\[[a-z ]+\]$/i.test(out[out.length-1]))out[out.length-1]+=' '+x;else out.push(x)}return out.length?out:[t]};
+const chunkSpeed=(w,x,i)=>{let sp=VSET[w].speed*(.96+Math.random()*.08);const e=x.replace(ENDQ,'').slice(-1);
+  if(e=='!')sp*=1.05;else if(e=='?')sp*=.97;if(x.length<28)sp*=1.03;if(i==0&&x.length<16)sp*=1.02;
+  return Math.min(1.45,Math.max(.75,sp/VSET[w].pitch))};
+const pauseAfter=x=>{const y=x.replace(ENDQ,''),r=.8+Math.random()*.4;return(/…$|\.\.\.$/.test(y)?.42:/\?$/.test(y)?.26:/!$/.test(y)?.16:/\.$/.test(y)?.21:.1)*r};
+const delivery=(l)=>chunkSpeed(l.who,l.text,0);
+const KVOICE={get A(){return{voice:VSET.A.voice,speed:VSET.A.speed}},get B(){return{voice:VSET.B.voice,speed:VSET.B.speed}}};
+const K={tts:null,ready:false,ctx:null,an:null,buf:null,who:null};
+const tts='speechSynthesis' in window;
+const loadV=()=>{voices=tts?speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)):[]};
+if(tts){loadV();speechSynthesis.onvoiceschanged=loadV}
+const voiceFor=w=>{
+  const male=/(Guy|Davis|Andrew|Brian|Christopher|Eric|Roger|Evan|Nathan|Aaron|Daniel|Arthur|Alex|Fred|David|Male)/i,female=/(Aria|Jenny|Ava|Emma|Michelle|Zoe|Allison|Samantha|Joelle|Nicky|Karen|Moira|Tessa|Zira|Female|Google US English)/i;
+  const good=/(Natural|Neural|Premium|Enhanced|Online)/i,re=w=='A'?male:female;
+  return voices.find(v=>good.test(v.name)&&re.test(v.name))||voices.find(v=>re.test(v.name))||voices[w=='A'?0:Math.min(1,voices.length-1)];
+};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+/* ---------- Chatterbox voice server: Gus and June's expressive voices, running on the streaming Mac ----------
+   Open the studio at http://127.0.0.1:8004/studio/ on that Mac (OBS browser source). Lines are voiced sentence by sentence,
+   queued in the order they'll be spoken, and worked on ahead of time; any line that isn't ready in time uses the backup voices. */
+const CB={ok:false,base:'',q:[],busy:false,hits:0,miss:0,fb:0,said:0,dev:''};
+const TAGS=/\s*\[(laugh|chuckle|sigh|gasp|groan|cough|sniff|clear throat|shush)\]\s*/gi;
+const untag=t=>t.replace(TAGS,' ').replace(/\s{2,}/g,' ').trim();
+async function findCB(){
+  if(OPTS.has('nocb')||IOS_DEV)return;
+  for(const b of location.port==='8004'?['']:['http://127.0.0.1:8004']){
+    try{const r=await Promise.race([fetch(b+'/health',{cache:'no-store'}),wait(1500).then(()=>{throw new Error('timeout')})]);const j=await r.json();
+      if(j.engine){CB.ok=true;CB.base=b;CB.dev=j.device;vs($('vstatus').textContent);warmCB();return}}catch(e){}
+  }
+}
+const pcm16=ab=>{const v=new DataView(ab);let o=12;while(o<v.byteLength-8){const id=String.fromCharCode(v.getUint8(o),v.getUint8(o+1),v.getUint8(o+2),v.getUint8(o+3)),sz=v.getUint32(o+4,true);
+  if(id=='data'){const n=Math.floor(Math.min(sz,v.byteLength-o-8)/2),f=new Float32Array(n);for(let i=0;i<n;i++)f[i]=v.getInt16(o+8+i*2,true)/32768;return f}o+=8+sz+(sz&1)}return null};
+function cbChunk(who,text,dead){return new Promise(res=>{CB.q.push({who,text,dead,res});cbPump()})}
+async function cbPump(){
+  if(CB.busy)return;CB.busy=true;
+  while(CB.q.length){const j=CB.q.shift();if(j.dead&&j.dead()){j.res(null);continue}
+    try{const r=await fetch(CB.base+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({who:j.who,text:j.text})});
+      if(!r.ok)throw new Error(r.status);r.headers.get('X-Cache')=='hit'?CB.hits++:CB.miss++;j.res(pcm16(await r.arrayBuffer()))}
+    catch(e){j.res(null);if(String(e).includes('Failed to fetch')){CB.ok=false;vs('Chatterbox voice server stopped, using backup voices')}}}
+  CB.busy=false;
+}
+const cbText=l=>spoken(rename(l.text));
+async function performCB(l){
+  const parts=chunksOf(cbText(l),false),sr=24000,dead=()=>l._dead,ps=parts.map(x=>cbChunk(l.who,x,dead)),takes=[];
+  for(let i=0;i<parts.length;i++){const d=await ps[i];if(!d||l._dead)return null;
+    let s0=0,s1=d.length-1;while(s0<d.length&&Math.abs(d[s0])<.01)s0++;while(s1>s0&&Math.abs(d[s1])<.01)s1--;
+    s0=Math.max(0,s0-Math.round(sr*.02));s1=Math.min(d.length,s1+Math.round(sr*.08));
+    takes.push([d.subarray(s0,s1),i<parts.length-1?Math.round(sr*pauseAfter(parts[i])):Math.round(sr*.04)])}
+  const lead=Math.round(sr*.03),n=takes.reduce((t,[d,p])=>t+d.length+p,lead),out=new Float32Array(n);let o=lead;
+  for(const [d,p] of takes){out.set(d,o);o+=d.length+p}
+  return{audio:out,sampling_rate:sr,cb:true};
+}
+/* the show's fixed lines, recorded in the background while the server is idle (most-used first) */
+function warmCB(){
+  const items=[],add=(who,t)=>{if(!t||/\{/.test(t))return;for(const x of chunksOf(spoken(rename(t)),false))items.push({who,text:x})},both=t=>{add('A',t);add('B',t)};
+  for(const b of BANTER)for(const [w,t] of b)add(w,t);
+  for(const o of OPEN)for(const [w,t] of o)add(w,t);
+  for(const [,ls] of HOTTAKES)for(const [w,t] of ls)add(w,t);
+  for(const t of REACT)both(t);for(const k in OPENER)for(const t of OPENER[k])both(t);for(const t of ACKS)both(t);
+  for(const [,t] of WFACTS)add('B',t);
+  for(const k in Q)for(const t of Q[k])both(t);
+  for(const k in Q)for(const t of Q[k])if(/\{c\}/.test(t)&&!/\{[tw]\}/.test(t))for(const c of CITIES)both(t.replace(/\{c\}/g,c.name));
+  fetch(CB.base+'/warm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})}).catch(()=>{});
+}
+/* text the voices read (captions keep the original) */
+const ACR={UTC:'U T C',US:'U S',UK:'U K',LA:'L A',NWS:'N W S',TV:'T V'};
+const spoken=t=>t.replace(/yourweather\.live/gi,'your weather dot live').replace(/Doppler 9000/g,'Doppler nine thousand')
+  .replace(/\bSt\. /g,'Saint ').replace(/\bL\.A\./g,'L A').replace(/\bSoCal\b/g,'So Cal').replace(/\bvs\.?\s/gi,'versus ')
+  .replace(/'(\d\d)\b/g,'nineteen $1').replace(/°\s?F\b/g,' degrees').replace(/°\s?C\b/g,' degrees Celsius').replace(/°/g,' degrees')
+  .replace(/(\d)\s?%/g,'$1 percent').replace(/\bmph\b/gi,'miles an hour').replace(/\bkm\/h\b/gi,'kilometers an hour').replace(/\s&\s/g,' and ')
+  .replace(/\s?[—–]\s?/g,', ').replace(/\b[A-Z]{2,}\b/g,w=>ACR[w]||(w.length>=3?w.toLowerCase():w)).replace(/\s{2,}/g,' ').trim();
+const vs=t=>{t=String(t).replace(/^Chatterbox voices connected · backup: /,'');$('vstatus').textContent=(CB.ok?'Chatterbox voices connected · backup: ':'')+t};
+async function loadKokoro(){
+  if(OPTS.has('basicvoices')){vs('Using basic voices');return}
+  if(IOS_DEV&&!OPTS.has('neural')){vs('Using iPhone/iPad voices');return}
+  try{
+    const m=await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js');
+    const prog=p=>{if(p&&p.status=='progress'&&p.total)vs(`Loading anchor voices… ${Math.round(p.loaded/p.total*100)}%`)};
+    const id='onnx-community/Kokoro-82M-v1.0-ONNX';
+    let gpu=false;try{gpu=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){}
+    try{K.tts=await m.KokoroTTS.from_pretrained(id,{dtype:gpu?'fp32':'q8',device:gpu?'webgpu':'wasm',progress_callback:prog})}
+    catch(e){if(!gpu)throw e;K.tts=await m.KokoroTTS.from_pretrained(id,{dtype:'q8',device:'wasm',progress_callback:prog});gpu=false}
+    await K.tts.generate('Ready.',{voice:'af_heart'});
+    K.ready=true;vs('Anchor voices ready'+(gpu?' (graphics chip)':' (processor)'));
+  }catch(e){console.warn('Kokoro unavailable, using basic voices',e);vs('Using basic voices (neural voices could not load)')}
+}
+/* iPhone/iPad: ask iOS to treat the show as media playback so it isn't silenced by the ring/silent switch, and unlock audio inside the tap */
+let unlocked=false;
+function unlockAudio(){
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  const ctx=audioCtx();if(ctx)loadSfx();if(!ctx||unlocked)return;unlocked=true;
+  try{const b=ctx.createBuffer(1,1,22050),s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);s.start(0)}catch(e){}
+}
+function audioCtx(){
+  if(!K.ctx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;K.ctx=new C();K.an=K.ctx.createAnalyser();K.an.fftSize=1024;K.an.connect(K.ctx.destination);K.buf=new Float32Array(K.an.fftSize)}
+  if(K.ctx.state=='suspended')K.ctx.resume().catch(()=>{});
+  return K.ctx;
+}
+/* lip sync: before a line plays, read its audio in 10 ms steps and work out a mouth track:
+   how open (loudness), round (oo/oh: energy sits low), wide (ee), teeth (s/sh/f: hissy, high-pitched), closed (pauses, m/b/p).
+   The track is played against the audio clock, so the mouth stays locked to what you hear. */
+const sstep=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+function mouthTrack(d,sr){
+  const hop=Math.round(sr*.01),win=hop*2,n=Math.max(1,Math.floor((d.length-win)/hop)),E=new Float32Array(n),L=new Float32Array(n),Z=new Float32Array(n);
+  const a=1-Math.exp(-2*Math.PI*700/sr),low=new Float32Array(d.length);let lp=0;for(let i=0;i<d.length;i++){lp+=a*(d[i]-lp);low[i]=lp}
+  for(let k=0;k<n;k++){let e=0,el=0,z=0;const o=k*hop;for(let i=o;i<o+win;i++){const x=d[i];e+=x*x;el+=low[i]*low[i];if(i>o&&(x>=0)!==(d[i-1]>=0))z++}
+    E[k]=Math.sqrt(e/win);L[k]=e>1e-9?el/e:0;Z[k]=z/win}
+  const srt=Array.from(E).sort((x,y)=>x-y),p95=srt[Math.floor(n*.85)]||1e-3,fl=p95*.1;
+  const O=new Float32Array(n),R=new Float32Array(n),S=new Float32Array(n),F=new Float32Array(n);
+  for(let k=0;k<n;k++){const fr=sstep(.12,.25,Z[k])*sstep(.45,.2,L[k]);
+    O[k]=Math.pow(Math.max(0,Math.min(1,(E[k]-fl)/(p95-fl))),.6)*(1-.6*fr);F[k]=fr*Math.min(1,E[k]/(fl*1.5));
+    R[k]=sstep(.89,.97,L[k])*(1-fr);S[k]=sstep(.78,.55,L[k])*(1-fr)}
+  return{n,O,R,S,F,hop:.01};
+}
+function trackAt(a){const T=K.track;if(!T||!K.ctx||T.who!==(a===A?'A':'B'))return null;
+  const lat=K.ctx.outputLatency||K.ctx.baseLatency||0,k=Math.floor((K.ctx.currentTime-lat-T.t0+.02)/T.m.hop/T.rate);
+  if(k<0||k>=T.m.n)return null;return{o:T.m.O[k],r:T.m.R[k],s:T.m.S[k],f:T.m.F[k]}}
+function level(){if(!K.an||!K.who)return 0;K.an.getFloatTimeDomainData(K.buf);let s=0;for(let i=0;i<K.buf.length;i+=4)s+=K.buf[i]*K.buf[i];return Math.sqrt(s/(K.buf.length/4))}
+function synthK(l){
+  if(!K.ready||!l)return null;
+  if(!l._p)l._p=Promise.race([perform(l),wait(30000).then(()=>null)]).catch(()=>null);
+  return l._p;
+}
+function synthC(l){if(!CB.ok||!l)return null;if(!l._c)l._c=performCB(l).catch(()=>null);return l._c}
+const synth=l=>CB.ok?synthC(l):synthK(l);
+/* voice a line sentence by sentence, trim each take, then stitch them with natural pauses into one clip */
+async function perform(l){
+  const parts=chunksOf(untag(spoken(rename(l.text)))),takes=[];let sr=24000;
+  for(let i=0;i<parts.length;i++){
+    const a=await K.tts.generate(parts[i],{voice:VSET[l.who].voice,speed:chunkSpeed(l.who,parts[i],i)});
+    if(!a||!a.audio)return null;sr=a.sampling_rate;const d=a.audio;
+    let s0=0,s1=d.length-1;while(s0<d.length&&Math.abs(d[s0])<.012)s0++;while(s1>s0&&Math.abs(d[s1])<.012)s1--;
+    s0=Math.max(0,s0-Math.round(sr*.02));s1=Math.min(d.length,s1+Math.round(sr*.07));
+    takes.push([d.subarray(s0,s1),i<parts.length-1?Math.round(sr*pauseAfter(parts[i])):Math.round(sr*.04)]);
+  }
+  const lead=Math.round(sr*.03),n=takes.reduce((t,[d,p])=>t+d.length+p,lead),out=new Float32Array(n);let o=lead;
+  for(const [d,p] of takes){out.set(d,o);o+=d.length+p}
+  return{audio:out,sampling_rate:sr};
+}
+/* turn-taking: quick reactions jump in fast, a new thought gets a beat */
+const gapAfter=(l,n)=>!n?300:n.who==l.who?280+Math.random()*120:n.text.length<30?70+Math.random()*90:160+Math.random()*180;
+async function speakKokoro(l){
+  let a=null;
+  if(CB.ok&&!l._forceK){const c=synthC(l);a=await Promise.race([c,wait(l._wait||1200).then(()=>'late')]);
+    if(a==='late'||!a){l._dead=true;CB.fb++;a=null}else{ENGINE='chatterbox';CB.said++}}
+  if(!a){a=await synthK(l);if(a)ENGINE='neural'}
+  const ctx=audioCtx();
+  if(!a||!a.audio||!ctx||!sound)return false;
+  const b=ctx.createBuffer(1,a.audio.length,a.sampling_rate);b.copyToChannel(a.audio,0);
+  const src=ctx.createBufferSource();src.buffer=b;src.playbackRate.value=a.cb?1:VSET[l.who].pitch;src.connect(K.an);
+  K.who=l.who;const rate=src.playbackRate.value,t0=ctx.currentTime+.06;
+  K.track={who:l.who,t0,rate,m:mouthTrack(a.audio,a.sampling_rate)};
+  await new Promise(r=>{src.onended=r;src.start(t0);setTimeout(r,b.duration/(a.cb?1:VSET[l.who].pitch)*1000+1500)});
+  K.who=null;K.track=null;return true;
+}
+function speakBasic(l){
+  const words=l.text.split(/\s+/).length,est=Math.max(1800,words*360);
+  if(!sound||!tts)return wait(est);
+  if(!voices.length)loadV();
+  return new Promise(res=>{
+    let done=false;const fin=()=>{if(!done){done=true;clearTimeout(w);res()}};
+    const u=new SpeechSynthesisUtterance(untag(spoken(rename(l.text))));const v=voices.length?voiceFor(l.who):null;if(v)u.voice=v;u.lang='en-US';ENGINE='built-in'+(v?' ('+v.name+')':' (default)');
+    u.pitch=l.who=='A'?.82:1.12;u.rate=l.who=='A'?1:1.06;
+    u.onboundary=()=>{(l.who=='A'?A:B).pulse=1};u.onstart=()=>{K.basicWho=l.who};u.onend=()=>{K.basicWho=null;fin()};u.onerror=()=>{K.basicWho=null;fin()};
+    const w=setTimeout(()=>{speechSynthesis.cancel();fin()},words*650+5000);
+    speechSynthesis.speak(u);
+  });
+}
+let ENGINE='none';
+function showDiag(){
+  const d=document.createElement('div');d.id='diag';d.style.cssText='position:absolute;right:56px;top:160px;z-index:6;background:#000c;color:#fff;font:600 22px/1.3 Barlow,sans-serif;padding:10px 14px;border-radius:8px;max-width:760px';$('stage').append(d);
+  const t0=Date.now();const iv=setInterval(()=>{const c=K.ctx;d.textContent=`Sound check · audio ${c?c.state:'none'} · voice ${ENGINE} · device voices ${voices.length} · speaking ${tts?speechSynthesis.speaking:'n/a'} · sound ${sound?'on':'off'}${CB.ok?` · Chatterbox lines ${CB.said}, backup ${CB.fb}, saved ${CB.hits}`:''}`;if(Date.now()-t0>90000){clearInterval(iv);d.remove()}},500);
+}
+async function speak(l){if((K.ready||CB.ok)&&sound){if(await speakKokoro(l))return}await speakBasic(l)}
+async function show(){
+  let seg=nextSeg();if(seg[0])seg[0]._wait=25000;
+  for(;;){
+    const next=nextSeg();
+    for(let i=0;i<seg.length;i++){
+      const l=seg[i];
+      if(CB.ok){for(const x of seg)synthC(x);for(const x of next)synthC(x)}else{synth(l);synth(seg[i+1]||next[0])}
+      const a=l.who=='A'?A:B,o=l.who=='A'?B:A;
+      a.talk=true;o.talk=false;if(l.gest)a.gest=2.2;
+      if(l.gfx)showGfx(l.gfx);else hideGfx();
+      if(!l.gfx&&!l.breaking&&l.shot=='globe'&&l.city)sting(cat(l.city.code)=='storm'?'thunder':'swoosh');
+      if(l.breaking)showBreaking(l.breaking);else hideBreaking();
+      if(l.city)showCard(l.city);cut(l.shot||'wide');
+      document.documentElement.style.setProperty('--a',a.color);
+      l.text=rename(l.text);$('who').textContent=a.name;$('cap').textContent=untag(l.text);$('lt').classList.remove('off');
+      await speak(l);a.talk=false;
+      await wait(K.ready||CB.ok?gapAfter(l,seg[i+1]):380);
+    }
+    $('lt').classList.add('off');await wait(700);
+    seg=next;
+  }
+}
+
+if(OPTS.has('debug'))window.__talk={mouthTrack,CB,performCB,untag,warmCB,perform,K,showGfx,segScope,segCity,segRound,segRank,segLocal,segSoCal,outlook,quip,spoken,chunksOf,chunkSpeed,pauseAfter,gapAfter,nextSeg,VSET,rename};
+/* ---------- start ---------- */
+let started=false;
+async function boot(){
+  await loadWeather();showCard(CITIES[0]);
+  $('status').textContent=demo?'Showing demo data in this preview':'Live weather loaded for '+CITIES.length+' cities';
+  setInterval(()=>loadWeather(),30*60*1000); /* ~120 places: every 30 min keeps us inside Open-Meteo's free daily limit */
+  requestAnimationFrame(tick);
+  if(OPTS.has('autostart'))begin();
+}
+function setUnit(f){UF=f;try{localStorage.setItem('ywl-unit',f?'F':'C')}catch(e){}$('uF').setAttribute('aria-pressed',f);$('uC').setAttribute('aria-pressed',!f);ticker();const c=cardCity;cardCity=null;if(c)showCard(c)}
+$('uF').addEventListener('click',()=>setUnit(true));$('uC').addEventListener('click',()=>setUnit(false));
+$('uF').setAttribute('aria-pressed',UF);$('uC').setAttribute('aria-pressed',!UF);
+function begin(){if(started)return;started=true;$('start').style.display='none';
+  unlockAudio();if(tts){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('Live.');u.volume=.05;u.rate=1.4;speechSynthesis.speak(u)}catch(e){}}showDiag();show()}
+$('go').addEventListener('click',begin);
+$('mute').addEventListener('click',()=>{sound=!sound;$('mute').textContent=sound?'Sound on':'Sound off';if(!sound&&tts)speechSynthesis.cancel()});
+for(const w of['A','B']){
+  const sel=$('v'+w),pit=$('p'+w);
+  sel.innerHTML=KOKORO_VOICES.map(v=>`<option value="${v}">${v.replace('_',' · ')}</option>`).join('');sel.value=VSET[w].voice;pit.value=VSET[w].pitch;
+  sel.addEventListener('change',()=>{VSET[w].voice=sel.value;saveV()});pit.addEventListener('input',()=>{VSET[w].pitch=+pit.value;saveV()});
+  $('t'+w).addEventListener('click',async()=>{unlockAudio();if(!K.ready&&!CB.ok){vs('Voices are still loading…');return}
+    const line={who:w,text:w=='A'?"I'm Gus Grey, and this is the weather. Brace yourselves!":"I'm June Sunny! The sky is doing something, and I have feelings about it."};await speakKokoro(line)});
+}
+$('locbtn').addEventListener('click',addLocal);
+boot();loadKokoro();findCB();
+})();
+</script>
+</body>
+</html>

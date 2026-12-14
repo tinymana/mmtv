@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AIM TV Playout</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Permanent+Marker&display=swap" rel="stylesheet">
+<style>
+  :root { --pink:#ff1fa8; --cyan:#00e5ff; --yellow:#ffe600; --purple:#8a2be2; }
+  html, body { margin:0; height:100%; background:#000; overflow:hidden; }
+  #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0;
+           background:#000; overflow:hidden; color:#fff;
+           font-family:"Helvetica Neue", Helvetica, Arial, sans-serif; }
+  video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000;
+          opacity:0; transition:opacity .25s linear; }
+  video.on { opacity:1; }
+
+  .fade { opacity:0; transition:opacity .5s ease; }
+  .fade.show { opacity:1; }
+
+  #watermark { position:absolute; right:44px; bottom:34px; width:200px; opacity:.9;
+               filter:drop-shadow(0 4px 10px rgba(0,0,0,.6)); }
+
+  #showbug { position:absolute; left:56px; top:44px; font-family:Bungee, Impact, sans-serif; font-size:26px;
+             padding:8px 20px; background:var(--pink); transform:skew(-8deg);
+             box-shadow:6px 6px 0 var(--cyan); letter-spacing:1px; }
+
+  #lower { position:absolute; left:96px; bottom:92px; max-width:1300px;
+           text-shadow:0 2px 3px rgba(0,0,0,.9), 0 0 14px rgba(0,0,0,.6); }
+  #lower .tag { display:inline-block; font-family:Bungee, Impact, sans-serif; font-size:18px; color:#000;
+                background:var(--cyan); padding:3px 10px; margin-bottom:10px; text-shadow:none; }
+  #lower .l1 { font-size:46px; font-weight:700; line-height:1.15; }
+  #lower .l2 { font-size:46px; line-height:1.15; }
+  #lower .l3 { font-size:32px; line-height:1.3; opacity:.95; }
+  #lower .l4 { font-size:26px; line-height:1.3; opacity:.85; }
+
+  #upnext { position:absolute; right:56px; top:44px; max-width:640px; background:rgba(0,0,0,.65);
+            border-left:8px solid var(--yellow); padding:12px 20px; }
+  #upnext .k { font-family:Bungee, Impact, sans-serif; font-size:18px; color:var(--yellow); }
+  #upnext .v { font-size:28px; font-weight:700; margin-top:4px; }
+
+  #premiere { position:absolute; left:0; right:0; top:120px; text-align:center;
+              font-family:"Permanent Marker", Impact, sans-serif; font-size:110px; color:var(--pink);
+              text-shadow:5px 5px 0 #000, -2px -2px 0 var(--yellow); transform:rotate(-4deg); }
+
+  #slate { position:absolute; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column;
+           background:radial-gradient(circle at 50% 40%, #5a1a8f 0%, #1a0630 60%, #000 100%); }
+  #slate.show { display:flex; }
+  #slate img { width:760px; animation:bob 3s ease-in-out infinite; }
+  #slate .psb { font-family:Bungee, Impact, sans-serif; font-size:72px; margin-top:24px; color:var(--yellow);
+                text-shadow:5px 5px 0 var(--pink); }
+  #slate .sub { font-family:"Permanent Marker", Impact, sans-serif; font-size:38px; margin-top:14px; color:#fff; }
+  #slate::after { content:""; position:absolute; inset:0; pointer-events:none;
+                  background:repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 2px, transparent 2px 4px); }
+  @keyframes bob { 50% { transform:translateY(-14px) rotate(-1deg); } }
+
+  #golive { position:fixed; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column;
+            background:rgba(0,0,0,.85); z-index:10; cursor:pointer; color:#fff; font-family:Bungee, Impact, sans-serif; }
+  #golive.show { display:flex; }
+  #golive button { font-family:inherit; font-size:40px; padding:22px 56px; border:0; background:var(--pink); color:#fff;
+                   box-shadow:8px 8px 0 var(--cyan); cursor:pointer; }
+  #golive p { font-family:Helvetica, Arial, sans-serif; font-size:18px; opacity:.8; margin-top:28px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="vA" playsinline preload="auto"></video>
+  <video id="vB" playsinline preload="auto"></video>
+
+  <div id="showbug" class="fade"></div>
+  <div id="upnext" class="fade"><div class="k">Up next</div><div class="v" id="upnextText"></div></div>
+  <div id="premiere" class="fade">World Premiere!</div>
+  <div id="lower" class="fade">
+    <div class="tag" id="lTag"></div>
+    <div class="l1" id="l1"></div>
+    <div class="l2" id="l2"></div>
+    <div class="l3" id="l3"></div>
+    <div class="l4" id="l4"></div>
+  </div>
+
+  <div id="slate">
+    <img src="../brand/aimtv-logo-600.png" alt="AIM TV">
+    <div class="psb">Please stand by</div>
+    <div class="sub">All music. All puppets. All day.</div>
+  </div>
+
+  <img id="watermark" src="../brand/aimtv-logo-600.png" alt="">
+</div>
+
+<div id="golive"><button>Go live</button><p>Chrome needs one click before it can play sound.</p></div>
+
+<!-- Optional local overrides: copy config.example.js to config.js -->
+<script>window.AIMTV_CONFIG = window.AIMTV_CONFIG || {};</script>
+<script src="config.js" onerror="void 0"></script>
+<script>
+(() => {
+  'use strict';
+
+  // ---------- configuration ----------
+  const CFG = Object.assign({
+    schedule: 'schedule.json',      // main playlist (rewritten by the producer)
+    emergency: 'emergency.json',    // local fallback playlist
+    media: 'media/',                // where relative file names live
+    logUrl: null,                   // optional POST endpoint for the as-run log
+    disclosure: 'AI music · fictional artist',
+    lowerAt: 6, lowerFor: 9,        // first lower third: seconds in, seconds shown
+    lowerOutro: 22, lowerOutroFor: 8, // second lower third: seconds before the end
+    upNextBefore: 25,               // "Up next" appears this many seconds before the end
+    premiereFor: 8,
+    stallSeconds: 8,                // a stuck video is skipped after this long
+    maxFailures: 3,                 // this many failures in a row switches to the emergency list
+    retrySlateEvery: 30             // seconds between attempts to leave the stand-by slate
+  }, window.AIMTV_CONFIG);
+
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const MUTED = hash.has('muted');
+
+  // ---------- elements ----------
+  const $ = id => document.getElementById(id);
+  const stage = $('stage');
+  let cur = $('vA'), nxt = $('vB');
+  const ui = {
+    showbug: $('showbug'), upnext: $('upnext'), upnextText: $('upnextText'), premiere: $('premiere'),
+    lower: $('lower'), lTag: $('lTag'), l1: $('l1'), l2: $('l2'), l3: $('l3'), l4: $('l4'),
+    slate: $('slate'), golive: $('golive')
+  };
+
+  function fit() {
+    const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+    stage.style.transform = `translate(${(innerWidth - 1920 * s) / 2}px, ${(innerHeight - 1080 * s) / 2}px) scale(${s})`;
+  }
+  addEventListener('resize', fit); fit();
+
+  // ---------- state ----------
+  let mode = 'main';          // 'main' | 'emergency' | 'slate'
+  let list = [];
+  let idx = -1;
+  let item = null;            // what is on air now
+  let failures = 0;
+  let lastT = -1, stuckFor = 0;
+  let started = false;
+  let busy = false;           // a switch is in progress
+
+  const log = (...a) => console.log('[AIM TV]', new Date().toISOString(), ...a);
+
+  async function loadList(url) {
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      const items = Array.isArray(j) ? j : (j.items || []);
+      return items.filter(x => x && x.file);
+    } catch (e) {
+      log('could not load', url, e.message);
+      return [];
+    }
+  }
+
+  const srcOf = it => /^([a-z]+:)?\/\//i.test(it.file) || it.file.startsWith('/') ? it.file : CFG.media + it.file;
+  const nextItem = () => list.length ? list[(idx + 1) % list.length] : null;
+
+  // ---------- playback ----------
+  function preload(it) {
+    if (!it) return;
+    nxt.src = srcOf(it);
+    nxt._for = it;
+    nxt.load();
+  }
+
+  async function playItem(it) {
+    if (!it) return advance();
+    busy = true;
+    if (nxt._for !== it) preload(it);
+    nxt.muted = MUTED;
+    nxt.currentTime = 0;
+    try {
+      await nxt.play();
+    } catch (e) {
+      busy = false;
+      if (e && e.name === 'NotAllowedError') { needClick(); return; }
+      return fail(it, e && e.message || 'play failed');
+    }
+    const old = cur;
+    cur = nxt; nxt = old;
+    cur.classList.add('on');
+    old.classList.remove('on');
+    setTimeout(() => { old.pause(); old.removeAttribute('src'); old._for = null; old.load(); }, 350);
+    item = it;
+    lastT = -1; stuckFor = 0; failures = 0;
+    busy = false;
+    onAir(it);
+    setTimeout(() => preload(nextItem()), 1500);
+  }
+
+  async function advance() {
+    if (mode === 'slate') return;
+    idx++;
+    if (idx >= list.length) {
+      // End of the list: reload it so the producer's latest schedule is picked up.
+      if (mode === 'emergency') {
+        const main = await loadList(CFG.schedule);
+        if (main.length) { log('main schedule is back'); mode = 'main'; list = main; }
+      } else {
+        const fresh = await loadList(CFG.schedule);
+        if (fresh.length) list = fresh;
+      }
+      idx = 0;
+    }
+    if (!list.length) return enterEmergency();
+    playItem(list[idx]);
+  }
+
+  function fail(it, why) {
+    failures++;
+    log('FAILED', it && it.file, '-', why, `(${failures} in a row, mode ${mode})`);
+    report({ event: 'error', file: it && it.file, reason: String(why), mode });
+    if (failures >= CFG.maxFailures) {
+      failures = 0;
+      if (mode === 'main') return enterEmergency();
+      return enterSlate();
+    }
+    advance();
+  }
+
+  async function enterEmergency() {
+    log('switching to the emergency playlist');
+    mode = 'emergency';
+    list = await loadList(CFG.emergency);
+    idx = -1;
+    if (!list.length) return enterSlate();
+    advance();
+  }
+
+  // ---------- stand-by slate (never dead air) ----------
+  let slateTimer = null;
+  function enterSlate() {
+    log('stand-by slate');
+    mode = 'slate';
+    item = null;
+    [cur, nxt].forEach(v => { v.pause(); v.classList.remove('on'); });
+    hideOverlays();
+    ui.slate.classList.add('show');
+    synth.start();
+    report({ event: 'slate' });
+    clearInterval(slateTimer);
+    slateTimer = setInterval(async () => {
+      let l = await loadList(CFG.schedule), m = 'main';
+      if (!l.length) { l = await loadList(CFG.emergency); m = 'emergency'; }
+      if (!l.length) return;
+      clearInterval(slateTimer);
+      ui.slate.classList.remove('show');
+      synth.stop();
+      mode = m; list = l; idx = -1; failures = 0;
+      advance();
+    }, CFG.retrySlateEvery * 1000);
+  }
+
+  const synth = (() => {
+    let ctx = null, timer = null, master = null;
+    const chords = [[220, 277.2, 329.6], [196, 246.9, 329.6], [174.6, 220, 261.6], [196, 246.9, 293.7]];
+    let step = 0;
+    function chord() {
+      const t = ctx.currentTime;
+      chords[step++ % chords.length].forEach(f => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'triangle'; o.frequency.value = f;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.06, t + 0.6);
+        g.gain.linearRampToValueAtTime(0, t + 2.2);
+        o.connect(g).connect(master); o.start(t); o.stop(t + 2.3);
+      });
+    }
+    return {
+      start() {
+        try {
+          ctx = ctx || new AudioContext();
+          ctx.resume();
+          if (!master) { master = ctx.createGain(); master.gain.value = MUTED ? 0 : 1; master.connect(ctx.destination); }
+          if (!timer) { chord(); timer = setInterval(chord, 2000); }
+        } catch (e) { log('synth unavailable', e.message); }
+      },
+      stop() { clearInterval(timer); timer = null; }
+    };
+  })();
+
+  // ---------- graphics ----------
+  const show = (el, on) => el.classList.toggle('show', !!on);
+  function hideOverlays() { [ui.lower, ui.upnext, ui.premiere, ui.showbug].forEach(el => show(el, false)); }
+
+  function describe(it) {
+    if (!it) return '';
+    if (it.type === 'segment') return it.title || it.host || it.show || 'AIM TV';
+    if (it.type === 'bumper') return it.show || 'AIM TV';
+    return [it.artist, it.title && `“${it.title}”`].filter(Boolean).join(' – ');
+  }
+
+  function onAir(it) {
+    hideOverlays();
+    ui.showbug.textContent = it.show || '';
+    show(ui.showbug, !!it.show && it.type !== 'bumper');
+    if (it.type === 'segment') {
+      ui.lTag.textContent = 'AIM TV';
+      ui.l1.textContent = it.host || '';
+      ui.l2.textContent = it.title || '';
+      ui.l3.textContent = ''; ui.l4.textContent = '';
+    } else {
+      ui.lTag.textContent = it.tag || CFG.disclosure;
+      ui.l1.textContent = it.artist || '';
+      ui.l2.textContent = it.title ? `“${it.title}”` : '';
+      ui.l3.textContent = it.album || '';
+      ui.l4.textContent = [it.label, it.year].filter(Boolean).join(' · ');
+    }
+    ui.lTag.style.display = ui.lTag.textContent ? '' : 'none';
+    const entry = { event: 'play', mode, file: it.file, type: it.type || 'video', show: it.show || null,
+                    artist: it.artist || null, title: it.title || null, id: it.id || null,
+                    started_at: new Date().toISOString() };
+    window.AIMTV_NOW = entry;
+    document.title = 'AIM TV · ' + (describe(it) || it.file);
+    log('ON AIR', describe(it) || it.file, `(${mode})`);
+    report(entry);
+  }
+
+  function report(entry) {
+    if (!CFG.logUrl) return;
+    fetch(CFG.logUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(entry), keepalive: true }).catch(() => {});
+  }
+
+  function tick() {
+    if (!item || mode === 'slate') return;
+    const t = cur.currentTime, d = cur.duration || 0, left = d ? d - t : Infinity;
+    const isVideo = !item.type || item.type === 'video';
+    const first = t >= CFG.lowerAt && t < CFG.lowerAt + CFG.lowerFor;
+    const outro = d > CFG.lowerOutro + CFG.lowerAt + CFG.lowerFor && left <= CFG.lowerOutro && left > CFG.lowerOutro - CFG.lowerOutroFor;
+    const seg = item.type === 'segment' && t >= 1.5 && t < 7.5;
+    show(ui.lower, isVideo ? (first || outro) : seg);
+    show(ui.premiere, isVideo && item.premiere && t < CFG.premiereFor);
+    const n = nextItem();
+    const upOn = n && item.type !== 'bumper' && left <= CFG.upNextBefore && left > 3;
+    if (upOn) ui.upnextText.textContent = describe(n);
+    show(ui.upnext, upOn);
+  }
+
+  // ---------- watchdog ----------
+  setInterval(() => {
+    if (!started || busy || mode === 'slate' || !item) return;
+    if (cur.ended) return;
+    if (cur.paused) { cur.play().catch(() => {}); }
+    if (Math.abs(cur.currentTime - lastT) < 0.01) {
+      if (++stuckFor >= CFG.stallSeconds) { stuckFor = 0; fail(item, 'stalled'); }
+    } else { stuckFor = 0; }
+    lastT = cur.currentTime;
+  }, 1000);
+
+  for (const v of [cur, nxt]) {
+    v.addEventListener('timeupdate', () => { if (v === cur) tick(); });
+    v.addEventListener('ended', () => { if (v === cur && !busy) advance(); });
+    v.addEventListener('error', () => { if (v === cur && item && !busy) fail(item, 'media error'); });
+  }
+
+  // ---------- start ----------
+  function needClick() { show(ui.golive, true); }
+  ui.golive.addEventListener('click', () => {
+    show(ui.golive, false);
+    if (mode === 'slate') synth.start();
+    if (!started) begin(); else playItem(list[idx]);
+  });
+
+  async function begin() {
+    started = true;
+    list = await loadList(CFG.schedule);
+    idx = -1;
+    if (!list.length) return enterEmergency();
+    advance();
+  }
+
+  window.AIMTV = { skip: () => advance(), status: () => ({ mode, idx, item, listLength: list.length }) };
+
+  if (hash.has('autostart')) begin(); else needClick();
+})();
+</script>
+</body>
+</html>

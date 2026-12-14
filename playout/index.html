@@ -41,9 +41,14 @@
   #upnext .k { font-family:Bungee, Impact, sans-serif; font-size:18px; color:var(--yellow); }
   #upnext .v { font-size:28px; font-weight:700; margin-top:4px; }
 
-  #premiere { position:absolute; left:0; right:0; top:120px; text-align:center;
-              font-family:"Permanent Marker", Impact, sans-serif; font-size:110px; color:var(--pink);
-              text-shadow:5px 5px 0 #000, -2px -2px 0 var(--yellow); transform:rotate(-4deg); }
+  #premiere { position:absolute; left:0; right:0; top:90px; text-align:center;
+              transform:scale(1.35); transition:opacity .5s ease, transform .6s cubic-bezier(.2,1.6,.4,1); }
+  #premiere.show { transform:scale(1); }
+  #premiere img { width:900px; filter:drop-shadow(0 10px 24px rgba(0,0,0,.7)); }
+  #premiere .txt { display:none; font-family:"Permanent Marker", Impact, sans-serif; font-size:110px; color:var(--pink);
+                   text-shadow:5px 5px 0 #000, -2px -2px 0 var(--yellow); transform:rotate(-4deg); }
+  #premiere.noimg img { display:none; }
+  #premiere.noimg .txt { display:block; }
 
   #slate { position:absolute; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column;
            background:radial-gradient(circle at 50% 40%, #5a1a8f 0%, #1a0630 60%, #000 100%); }
@@ -71,7 +76,10 @@
 
   <div id="showbug" class="fade"></div>
   <div id="upnext" class="fade"><div class="k">Up next</div><div class="v" id="upnextText"></div></div>
-  <div id="premiere" class="fade">World Premiere!</div>
+  <div id="premiere" class="fade">
+    <img src="../brand/shows/world-premiere-900.png" alt="World Premiere" onerror="this.parentNode.classList.add('noimg')">
+    <div class="txt">World Premiere!</div>
+  </div>
   <div id="lower" class="fade">
     <div class="tag" id="lTag"></div>
     <div class="l1" id="l1"></div>

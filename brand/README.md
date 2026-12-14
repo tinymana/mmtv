@@ -3,6 +3,8 @@
 - `aimtv-logo.png` — master logo, transparent background, trimmed.
 - `aimtv-logo-600.png` — 600 px copy used by the on-air watermark and slate.
 - `art/` — key art, JPEG copies of the December 2026 art set.
+- `shows/` — show logos, transparent and trimmed, each with a smaller on-air copy.
+  - `world-premiere.png` / `world-premiere-900.png` — slams in over the first 8 seconds of any video marked `"premiere": true`.
 
 Colors: hot pink `#ff1fa8`, electric cyan `#00e5ff`, bright yellow `#ffe600`, purple `#8a2be2`, black.
 Type on air: Bungee (labels), Permanent Marker (graffiti accents), Helvetica/Arial (lower thirds).

@@ -144,16 +144,9 @@ function pose(name, x, y, z) {
 // ---------- envelope -> jaw ----------
 let envData = { fps: 30, frames: 300, env: [] }, jawCurve = [];
 function buildJaw() {
-  const e = envData.env, n = e.length, out = new Array(n).fill(0);
-  let v = 0;
-  for (let i = 0; i < n; i++) {
-    const target = Math.min(1, Math.pow(Math.max(0, e[i]), 0.75)) * 0.82;   // never all the way to the giant sculpted open
-    v += (target - v) * (target > v ? 0.75 : 0.45);                         // fast open, slightly slower close
-    out[i] = v;
-  }
-  // puppeteer flap: favour closing between syllables
-  for (let i = 1; i < n - 1; i++) if (e[i] < 0.08) out[i] *= 0.35;
-  jawCurve = out;
+  // Prefer the per-syllable jaw track from tools/render_segment.py; fall back to a smoothed envelope.
+  if (envData.jaw && envData.jaw.length) { jawCurve = envData.jaw; return; }
+  const e = envData.env; let v = 0; jawCurve = e.map(x => (v += (Math.min(0.55, x * 0.6) - v) * 0.35));
 }
 
 function energyAt(i) { // smoothed loudness for head bob
@@ -176,13 +169,14 @@ function update(frame) {
     pose('Spine', noise(t * 0.5, 2) * 0.02, 0, noise(t * 0.4, 3) * 0.025);
     pose('Spine01', -0.02 - en * 0.05, noise(t * 0.45, 4) * 0.04, 0);
     pose('neck', 0, noise(t * 0.6, 5) * 0.08, 0);
-    pose('Head', -0.03 + Math.sin(t * 7.0) * en * 0.06 - en * 0.04, noise(t * 0.55, 6) * 0.16, noise(t * 0.5, 7) * 0.06);
+    const jw = jawCurve[frame] || 0;
+    pose('Head', -0.03 - en * 0.05 + jw * 0.05, noise(t * 0.55, 6) * 0.16, noise(t * 0.5, 7) * 0.06);
     // arms: relaxed, with talking gestures driven by loudness
     pose('LeftArm', 0, 0, -0.05 - en * 0.25 + noise(t * 0.8, 8) * 0.05);
     pose('RightArm', 0, 0, 0.05 + en * 0.3 + noise(t * 0.9, 9) * 0.06);
     pose('LeftForeArm', 0, -0.2 - en * 0.6, 0);
     pose('RightForeArm', 0, 0.2 + en * 0.7, 0);
-    if (jaw) jaw.mesh.morphTargetInfluences[jaw.i] = jawCurve[frame] || 0;
+    if (jaw) jaw.mesh.morphTargetInfluences[jaw.i] = jw;
   }
   if (setRefs) setRefs.tvs.forEach((s, i) => s.material.color.setScalar(0.8 + 0.2 * Math.abs(Math.sin(t * 3 + i))));
 }

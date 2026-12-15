@@ -13,22 +13,50 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def envelope(audio, fps, pad_s):
-    """Per-frame loudness 0..1 from the voice track, with pad_s of silence on both ends."""
-    sr = 16000
+    """Per-frame puppet motion from the voice track.
+
+    Returns (env, jaw, n). A puppeteer doesn't follow loudness sample by sample; they open the mouth once
+    per syllable and close it again. So we find syllable peaks in the loudness and give each one a single
+    smooth open-and-close, sized by how loud it is. That avoids the twitchy flutter of a raw envelope.
+    """
+    from scipy.signal import find_peaks
+    from scipy.ndimage import uniform_filter1d
+    sr, hop = 16000, 160                      # 100 analysis steps per second
     pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", audio, "-ac", "1", "-ar", str(sr), "-f", "s16le", "-"],
                          check=True, capture_output=True).stdout
     x = np.frombuffer(pcm, np.int16).astype(np.float32) / 32768.0
-    x = np.concatenate([np.zeros(int(pad_s * sr), np.float32), x, np.zeros(int(pad_s * sr), np.float32)])
-    hop = sr // fps
-    n = len(x) // hop
-    frames = x[: n * hop].reshape(n, hop)
-    # band-limit to speech so breaths and room noise don't flap the mouth
-    rms = np.sqrt((frames ** 2).mean(1) + 1e-12)
+    m = len(x) // hop
+    rms = np.sqrt((x[: m * hop].reshape(m, hop) ** 2).mean(1) + 1e-12)
     db = 20 * np.log10(rms)
-    lo, hi = np.percentile(db, 30), np.percentile(db, 98)
-    env = np.clip((db - lo) / max(1e-3, hi - lo), 0, 1)
-    env[db < lo + 3] = 0
-    return env.round(3).tolist(), n
+    lo, hi = np.percentile(db, 25), np.percentile(db, 99)
+    loud = np.clip((db - lo) / max(1e-3, hi - lo), 0, 1)
+    loud = uniform_filter1d(loud, 4)          # 40 ms smoothing
+
+    # syllables: peaks at least 120 ms apart that stand out from their surroundings
+    peaks, _ = find_peaks(loud, height=0.25, distance=12, prominence=0.1)
+    t_an = np.arange(m) / 100.0
+    jaw_an = np.zeros(m)
+    lead = 0.04                                # puppeteers open a hair before the sound
+    for pk in peaks:
+        tp, h = t_an[pk] - lead, loud[pk]
+        amp = 0.2 + 0.32 * h                   # 0.20..0.52 of the sculpted full-open
+        a, r = 0.10, 0.15                      # open over 100 ms, close over 150 ms
+        sel = (t_an > tp - a) & (t_an < tp + r)
+        tt = t_an[sel]
+        shape = np.where(tt < tp, 0.5 - 0.5 * np.cos(np.pi * (tt - (tp - a)) / a),
+                         0.5 + 0.5 * np.cos(np.pi * (tt - tp) / r))
+        jaw_an[sel] = np.maximum(jaw_an[sel], amp * shape)
+    # a held vowel keeps the mouth a little open instead of snapping shut
+    jaw_an = np.maximum(jaw_an, 0.18 * uniform_filter1d((loud > 0.45).astype(float), 15))
+
+    dur = m / 100.0 + 2 * pad_s
+    n = int(dur * fps)
+    tf = np.arange(n) / fps - pad_s
+    jaw = np.interp(tf, t_an, jaw_an, left=0, right=0)
+    for i in range(1, n):                      # slew limit: no single-frame pops
+        jaw[i] = jaw[i - 1] + np.clip(jaw[i] - jaw[i - 1], -0.16, 0.2)
+    env = np.interp(tf, t_an, uniform_filter1d(loud, 50), left=0, right=0)   # 0.5 s energy for body motion
+    return env.round(3).tolist(), jaw.round(3).tolist(), n
 
 
 def main():
@@ -46,10 +74,10 @@ def main():
     w, h = map(int, a.size.split("x"))
 
     work = tempfile.mkdtemp(prefix="aimtv-seg-")
-    env, n = envelope(a.audio, a.fps, a.pad)
+    env, jaw, n = envelope(a.audio, a.fps, a.pad)
     if a.frames: n = min(n, a.frames)
     with open(os.path.join(ROOT, "studio", "_env.json"), "w") as f:
-        json.dump({"fps": a.fps, "frames": n, "env": env}, f)
+        json.dump({"fps": a.fps, "frames": n, "env": env, "jaw": jaw}, f)
 
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=ROOT)
     handler.log_message = lambda *x: None

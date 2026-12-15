@@ -22,3 +22,6 @@ node_modules/
 # OS
 .DS_Store
 Thumbs.db
+
+# Studio-ready puppets are small (3-6 MB) and the studio loads them from the repo
+!assets/puppets/*.glb

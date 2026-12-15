@@ -4,10 +4,10 @@
 
 | File | Character (working name) | From Meshy export | Size |
 | --- | --- | --- | --- |
-| `female-host.glb` | Female Host | Rigged Female Host, 2026-12-15 | 5.3 MB |
-| `male-vj.glb` | Male VJ | Rigged Male VJ, 2026-12-15 | 6.0 MB |
-| `hip-hop-dj.glb` | Hip-Hop DJ | Rigged Hip Hop DJ, 2026-12-15 | 3.2 MB |
-| `rockstar.glb` | Rockstar | Rigged Rockstar, 2026-12-15 | 3.8 MB |
+| `female-host.glb` | Female Host | Meshy_3_Smooth (40k triangles), 2026-12-15 | 6.1 MB |
+| `male-vj.glb` | Male VJ | Meshy_182805_Smooth (40k triangles), 2026-12-15 | 6.8 MB |
+| `hip-hop-dj.glb` | Hip-Hop DJ | Meshy_182804_Smooth (40k triangles), 2026-12-15 | 4.9 MB |
+| `rockstar.glb` | Rockstar | Meshy_4_Smooth (40k triangles), 2026-12-15 | 5.5 MB |
 
 Each one has:
 
@@ -22,6 +22,7 @@ Each one has:
 ```
 python tools/puppets/puppetize.py meshy.glb tmp.glb --hinge Y,Z --upper Y,Z --lower Y,Z [--close 0.85] --report
 npx @gltf-transform/cli@4 resize tmp.glb tmp2.glb --width 2048 --height 2048
+npx @gltf-transform/cli@4 prune tmp2.glb tmp2.glb
 python tools/puppets/jpegify.py tmp2.glb assets/puppets/NAME.glb
 ```
 
@@ -29,7 +30,7 @@ python tools/puppets/jpegify.py tmp2.glb assets/puppets/NAME.glb
 
 | Puppet | hinge | upper lip | lower lip | close |
 | --- | --- | --- | --- | --- |
-| female-host | 1.31,0.10 | 1.355,0.264 | 1.205,0.265 | 0.85 |
-| male-vj | 1.31,0.04 | 1.33,0.24 | 1.20,0.178 | 0.85 |
-| hip-hop-dj | 1.38,0.06 | 1.405,0.214 | 1.255,0.194 | 0.80 |
-| rockstar | 1.31,0.09 | 1.335,0.24 | 1.23,0.244 | 0.85 |
+| female-host | 1.31,0.10 | 1.36,0.259 | 1.205,0.257 | 0.85 |
+| male-vj | 1.31,0.04 | 1.325,0.23 | 1.20,0.175 | 0.85 |
+| hip-hop-dj | 1.38,0.06 | 1.405,0.212 | 1.255,0.193 | 0.80 |
+| rockstar | 1.31,0.09 | 1.335,0.238 | 1.23,0.241 | 0.85 |

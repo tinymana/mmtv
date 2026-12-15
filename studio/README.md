@@ -10,3 +10,13 @@ Phase 1 changes:
 4. Pin three.js locally instead of loading it from a CDN.
 
 Convert sets and puppets from Blender with `tools/blender/convert_set*.py`.
+
+## Segment renderer (first talking test)
+
+`segment.html` puts one puppet in the neon AIM TV set and drives its `jawOpen` from the loudness of a voice track.
+`tools/render_segment.py` steps it frame by frame in headless Chrome and muxes the voice in, so the output is
+frame-exact on any machine (about 8 minutes for 20 seconds on a 2-core CPU with no GPU; seconds on the 4070 Super).
+
+    python tools/render_segment.py --audio dee-dee.mp3 --puppet dee-dee-decibel --out media/dee-dee-intro.mp4
+
+three.js 0.171 is vendored under `studio/vendor/three` (MIT) so it renders offline.

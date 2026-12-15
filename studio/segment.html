@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AIM TV segment renderer</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+<script type="module">
+// AIM TV segment renderer.
+// Loads a puppet into the neon AIM TV set and drives its jaw from a per-frame loudness envelope.
+// Deterministic: a driver calls window.renderAt(frame) for each frame and collects JPEGs, so the
+// output is frame-exact and independent of how fast this machine renders.
+//
+//   segment.html?puppet=../assets/puppets/dee-dee-decibel.glb&env=env.json&w=1920&h=1080
+//   env.json = { "fps": 30, "frames": N, "env": [0..1 per frame] }
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const q = new URLSearchParams(location.search);
+const W = +q.get('w') || 1920, H = +q.get('h') || 1080;
+const PUPPET = q.get('puppet') || '../assets/puppets/dee-dee-decibel.glb';
+const ENV = q.get('env');
+const SEED = +(q.get('seed') || 7);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x12041f);
+scene.fog = new THREE.Fog(0x12041f, 6, 14);
+const camera = new THREE.PerspectiveCamera(28, W / H, 0.05, 50);
+
+const PINK = 0xff1fa8, CYAN = 0x00e5ff, YELLOW = 0xffe600, PURPLE = 0x8a2be2;
+const tex = new THREE.TextureLoader();
+const loadTex = url => new Promise(res => tex.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; res(t); }, undefined, () => res(null)));
+
+// ---------- the set ----------
+// soft glow texture so neon halos fall off instead of showing as rectangles
+const glowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,0.35)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
+})();
+function neonTube(w, h, color, x, y, z, rz = 0) {
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.02), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.35) }));
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.5, h + 0.5),
+    new THREE.MeshBasicMaterial({ color, map: glowTex, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glow.position.z = -0.01;
+  g.add(core, glow); g.position.set(x, y, z); g.rotation.z = rz; return g;
+}
+
+async function buildSet() {
+  // back wall: deep purple with a soft gradient
+  const c = document.createElement('canvas'); c.width = 16; c.height = 256;
+  const ctx = c.getContext('2d'); const gr = ctx.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#2a0b49'); gr.addColorStop(0.6, '#3b0f63'); gr.addColorStop(1, '#14041f');
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, 16, 256);
+  const wallTex = new THREE.CanvasTexture(c); wallTex.colorSpace = THREE.SRGBColorSpace;
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(14, 6), new THREE.MeshBasicMaterial({ map: wallTex }));
+  wall.position.set(0, 1.8, -3.2); scene.add(wall);
+
+  // AIM TV logo sign behind the host, with a glow card
+  const logo = await loadTex('../brand/aimtv-logo-600.png');
+  if (logo) {
+    const aspect = logo.image.width / logo.image.height, h = 1.15;
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(h * aspect, h), new THREE.MeshBasicMaterial({ map: logo, transparent: true }));
+    sign.position.set(0.95, 2.05, -3.1); sign.rotation.z = -0.04; scene.add(sign);
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(h * aspect * 1.35, h * 1.5),
+      new THREE.MeshBasicMaterial({ color: PINK, map: glowTex, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+    halo.position.set(0.95, 2.05, -3.15); scene.add(halo);
+  }
+
+  // neon strips
+  scene.add(neonTube(5.6, 0.04, PINK, 0, 3.05, -3.05));
+  scene.add(neonTube(5.6, 0.04, CYAN, 0, 0.62, -3.05));
+  scene.add(neonTube(0.04, 2.3, YELLOW, -2.9, 1.85, -3.0));
+  scene.add(neonTube(0.04, 2.3, YELLOW, 2.9, 1.85, -3.0));
+
+  // stack of CRTs on the left, showing key art
+  const art = ['aimtv-top10-host.jpg', 'aimtv-guitar-singer.jpg', 'aimtv-singer-city.jpg', 'aimtv-rockstar-reporter.jpg'];
+  const shells = new THREE.MeshStandardMaterial({ color: 0x1b1b22, roughness: 0.6, metalness: 0.3 });
+  const tvs = [];
+  for (let i = 0; i < 4; i++) {
+    const col = i % 2, row = Math.floor(i / 2);
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.6, 0.55), shells));
+    const t = await loadTex('../brand/art/' + art[i]);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.46), new THREE.MeshBasicMaterial({ map: t, color: 0xdddddd }));
+    scr.position.z = 0.28; g.add(scr); tvs.push(scr);
+    g.position.set(-2.3 + col * 0.8, 1.05 + row * 0.62, -2.4); g.rotation.y = 0.35;
+    scene.add(g);
+  }
+
+  // glossy floor with a checker
+  const fc = document.createElement('canvas'); fc.width = fc.height = 256;
+  const f = fc.getContext('2d');
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { f.fillStyle = (x + y) % 2 ? '#0d0d12' : '#e8e8ef'; f.fillRect(x * 32, y * 32, 32, 32); }
+  const ft = new THREE.CanvasTexture(fc); ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(6, 6); ft.colorSpace = THREE.SRGBColorSpace;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ map: ft, roughness: 0.25, metalness: 0.1 }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+
+  // lights: warm key, pink and cyan rims, soft fill
+  scene.add(new THREE.HemisphereLight(0xb9a6ff, 0x2a0b49, 1.1));
+  const key = new THREE.DirectionalLight(0xfff1e6, 2.4); key.position.set(1.6, 3.2, 3.5); scene.add(key);
+  const rimL = new THREE.PointLight(PINK, 9, 6, 1.6); rimL.position.set(-1.4, 2.2, -0.9); scene.add(rimL);
+  const rimR = new THREE.PointLight(CYAN, 8, 6, 1.6); rimR.position.set(1.5, 2.0, -0.8); scene.add(rimR);
+  const fill = new THREE.PointLight(0xffd6f0, 2.2, 8, 2); fill.position.set(-1.2, 1.5, 2.5); scene.add(fill);
+  return { tvs };
+}
+
+// ---------- the puppet ----------
+let puppet = null, bones = {}, jaw = null, rest = {};
+function loadPuppet() {
+  return new Promise((res, rej) => new GLTFLoader().load(PUPPET, g => {
+    puppet = g.scene;
+    puppet.traverse(o => {
+      if (o.isBone) { bones[o.name] = o; rest[o.name] = o.quaternion.clone(); }
+      if (o.isMesh) {
+        o.frustumCulled = false;
+        if (o.morphTargetDictionary && 'jawOpen' in o.morphTargetDictionary) jaw = { mesh: o, i: o.morphTargetDictionary.jawOpen };
+      }
+    });
+    scene.add(puppet);
+    res();
+  }, undefined, rej));
+}
+
+// small deterministic noise for idle motion
+function noise(t, s) { return Math.sin(t * 1.3 + s) * 0.5 + Math.sin(t * 0.71 + s * 2.1) * 0.3 + Math.sin(t * 2.3 + s * 0.7) * 0.2; }
+const qTmp = new THREE.Quaternion(), eTmp = new THREE.Euler();
+function pose(name, x, y, z) {
+  const b = bones[name]; if (!b) return;
+  eTmp.set(x, y, z, 'XYZ'); qTmp.setFromEuler(eTmp);
+  b.quaternion.copy(rest[name]).multiply(qTmp);
+}
+
+// ---------- envelope -> jaw ----------
+let envData = { fps: 30, frames: 300, env: [] }, jawCurve = [];
+function buildJaw() {
+  const e = envData.env, n = e.length, out = new Array(n).fill(0);
+  let v = 0;
+  for (let i = 0; i < n; i++) {
+    const target = Math.min(1, Math.pow(Math.max(0, e[i]), 0.75)) * 0.82;   // never all the way to the giant sculpted open
+    v += (target - v) * (target > v ? 0.75 : 0.45);                         // fast open, slightly slower close
+    out[i] = v;
+  }
+  // puppeteer flap: favour closing between syllables
+  for (let i = 1; i < n - 1; i++) if (e[i] < 0.08) out[i] *= 0.35;
+  jawCurve = out;
+}
+
+function energyAt(i) { // smoothed loudness for head bob
+  const e = envData.env; let s = 0, k = 0;
+  for (let j = Math.max(0, i - 4); j <= Math.min(e.length - 1, i + 4); j++) { s += e[j]; k++; }
+  return k ? s / k : 0;
+}
+
+let setRefs = null;
+function update(frame) {
+  const fps = envData.fps || 30, t = frame / fps, total = (envData.frames || 300) / fps;
+  // camera: medium shot with a slow push-in and a tiny drift
+  const p = Math.min(1, t / Math.max(1, total));
+  camera.position.set(0.2 + Math.sin(t * 0.25) * 0.05, 1.45, 2.9 - p * 0.3);
+  camera.lookAt(0.05, 1.33, 0);
+
+  if (puppet) {
+    const en = energyAt(frame);
+    pose('Hips', 0, noise(t * 0.35, SEED) * 0.06, 0);
+    pose('Spine', noise(t * 0.5, 2) * 0.02, 0, noise(t * 0.4, 3) * 0.025);
+    pose('Spine01', -0.02 - en * 0.05, noise(t * 0.45, 4) * 0.04, 0);
+    pose('neck', 0, noise(t * 0.6, 5) * 0.08, 0);
+    pose('Head', -0.03 + Math.sin(t * 7.0) * en * 0.06 - en * 0.04, noise(t * 0.55, 6) * 0.16, noise(t * 0.5, 7) * 0.06);
+    // arms: relaxed, with talking gestures driven by loudness
+    pose('LeftArm', 0, 0, -0.05 - en * 0.25 + noise(t * 0.8, 8) * 0.05);
+    pose('RightArm', 0, 0, 0.05 + en * 0.3 + noise(t * 0.9, 9) * 0.06);
+    pose('LeftForeArm', 0, -0.2 - en * 0.6, 0);
+    pose('RightForeArm', 0, 0.2 + en * 0.7, 0);
+    if (jaw) jaw.mesh.morphTargetInfluences[jaw.i] = jawCurve[frame] || 0;
+  }
+  if (setRefs) setRefs.tvs.forEach((s, i) => s.material.color.setScalar(0.8 + 0.2 * Math.abs(Math.sin(t * 3 + i))));
+}
+
+window.renderAt = (frame, quality = 0.92) => {
+  update(frame);
+  renderer.render(scene, camera);
+  return renderer.domElement.toDataURL('image/jpeg', quality);
+};
+
+(async () => {
+  try {
+    if (ENV) envData = await (await fetch(ENV, { cache: 'no-store' })).json();
+    buildJaw();
+    setRefs = await buildSet();
+    await loadPuppet();
+    window.SEGMENT = { frames: envData.frames || envData.env.length, fps: envData.fps || 30, jaw: !!jaw };
+    window.READY = true;
+  } catch (e) { window.ERR = String(e); window.READY = true; }
+})();
+</script>
+</body>
+</html>

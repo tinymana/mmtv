@@ -1,13 +1,15 @@
 # Studio-ready puppets
 
+Who they are: see [the cast](../../cast/README.md).
+
 ![The four puppets, mouth closed and open](preview.png)
 
-| File | Character (working name) | From Meshy export | Size |
+| File | Character | From Meshy export | Size |
 | --- | --- | --- | --- |
-| `female-host.glb` | Female Host | Meshy_3_Smooth (40k triangles), 2026-12-15 | 6.1 MB |
-| `male-vj.glb` | Male VJ | Meshy_182805_Smooth (40k triangles), 2026-12-15 | 6.8 MB |
-| `hip-hop-dj.glb` | Hip-Hop DJ | Meshy_182804_Smooth (40k triangles), 2026-12-15 | 4.9 MB |
-| `rockstar.glb` | Rockstar | Meshy_4_Smooth (40k triangles), 2026-12-15 | 5.5 MB |
+| `dee-dee-decibel.glb` | Dee Dee Decibel (lead VJ) | Meshy_3_Smooth (40k triangles), 2026-12-15 | 6.1 MB |
+| `skip-static.glb` | Skip Static (late-night VJ) | Meshy_182805_Smooth (40k triangles), 2026-12-15 | 6.8 MB |
+| `dj-lint.glb` | DJ Lint (host of The Boom Box) | Meshy_182804_Smooth (40k triangles), 2026-12-15 | 4.9 MB |
+| `roxie-riot.glb` | Roxie Riot (artist, The Seam Rippers) | Meshy_4_Smooth (40k triangles), 2026-12-15 | 5.5 MB |
 
 Each one has:
 
@@ -30,7 +32,7 @@ python tools/puppets/jpegify.py tmp2.glb assets/puppets/NAME.glb
 
 | Puppet | hinge | upper lip | lower lip | close |
 | --- | --- | --- | --- | --- |
-| female-host | 1.31,0.10 | 1.36,0.259 | 1.205,0.257 | 0.85 |
-| male-vj | 1.31,0.04 | 1.325,0.23 | 1.20,0.175 | 0.85 |
-| hip-hop-dj | 1.38,0.06 | 1.405,0.212 | 1.255,0.193 | 0.80 |
-| rockstar | 1.31,0.09 | 1.335,0.238 | 1.23,0.241 | 0.85 |
+| dee-dee-decibel | 1.31,0.10 | 1.36,0.259 | 1.205,0.257 | 0.85 |
+| skip-static | 1.31,0.04 | 1.325,0.23 | 1.20,0.175 | 0.85 |
+| dj-lint | 1.38,0.06 | 1.405,0.212 | 1.255,0.193 | 0.80 |
+| roxie-riot | 1.31,0.09 | 1.335,0.238 | 1.23,0.241 | 0.85 |

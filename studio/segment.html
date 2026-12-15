@@ -23,6 +23,9 @@ const W = +q.get('w') || 1920, H = +q.get('h') || 1080;
 const PUPPET = q.get('puppet') || '../assets/puppets/dee-dee-decibel.glb';
 const ENV = q.get('env');
 const SEED = +(q.get('seed') || 7);
+// Usable jaw range of the puppet's jawOpen morph. Below REST the generated closed pose crushes the lips,
+// so the mouth rests slightly parted and talks between REST and OPEN. Tune per puppet with ?rest=&open=
+const REST = q.has('rest') ? +q.get('rest') : 0.35, OPEN = q.has('open') ? +q.get('open') : 0.9;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setSize(W, H); renderer.setPixelRatio(1);
@@ -170,13 +173,13 @@ function update(frame) {
     pose('Spine01', -0.02 - en * 0.05, noise(t * 0.45, 4) * 0.04, 0);
     pose('neck', 0, noise(t * 0.6, 5) * 0.08, 0);
     const jw = jawCurve[frame] || 0;
-    pose('Head', -0.03 - en * 0.05 + jw * 0.05, noise(t * 0.55, 6) * 0.16, noise(t * 0.5, 7) * 0.06);
+    pose('Head', -0.03 - en * 0.05 + jw * 0.03, noise(t * 0.55, 6) * 0.16, noise(t * 0.5, 7) * 0.06);
     // arms: relaxed, with talking gestures driven by loudness
     pose('LeftArm', 0, 0, -0.05 - en * 0.25 + noise(t * 0.8, 8) * 0.05);
     pose('RightArm', 0, 0, 0.05 + en * 0.3 + noise(t * 0.9, 9) * 0.06);
     pose('LeftForeArm', 0, -0.2 - en * 0.6, 0);
     pose('RightForeArm', 0, 0.2 + en * 0.7, 0);
-    if (jaw) jaw.mesh.morphTargetInfluences[jaw.i] = jw;
+    if (jaw) jaw.mesh.morphTargetInfluences[jaw.i] = q.has('jaw') ? +q.get('jaw') : REST + (OPEN - REST) * Math.min(1, jw);  // ?jaw= pins it for testing
   }
   if (setRefs) setRefs.tvs.forEach((s, i) => s.material.color.setScalar(0.8 + 0.2 * Math.abs(Math.sin(t * 3 + i))));
 }

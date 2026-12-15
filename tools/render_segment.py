@@ -39,7 +39,7 @@ def envelope(audio, fps, pad_s):
     lead = 0.04                                # puppeteers open a hair before the sound
     for pk in peaks:
         tp, h = t_an[pk] - lead, loud[pk]
-        amp = 0.2 + 0.32 * h                   # 0.20..0.52 of the sculpted full-open
+        amp = 0.4 + 0.6 * h                    # 0..1 talking range; the page maps it onto the puppet's usable jaw range
         a, r = 0.10, 0.15                      # open over 100 ms, close over 150 ms
         sel = (t_an > tp - a) & (t_an < tp + r)
         tt = t_an[sel]
@@ -47,14 +47,14 @@ def envelope(audio, fps, pad_s):
                          0.5 + 0.5 * np.cos(np.pi * (tt - tp) / r))
         jaw_an[sel] = np.maximum(jaw_an[sel], amp * shape)
     # a held vowel keeps the mouth a little open instead of snapping shut
-    jaw_an = np.maximum(jaw_an, 0.18 * uniform_filter1d((loud > 0.45).astype(float), 15))
+    jaw_an = np.maximum(jaw_an, 0.3 * uniform_filter1d((loud > 0.45).astype(float), 15))
 
     dur = m / 100.0 + 2 * pad_s
     n = int(dur * fps)
     tf = np.arange(n) / fps - pad_s
     jaw = np.interp(tf, t_an, jaw_an, left=0, right=0)
     for i in range(1, n):                      # slew limit: no single-frame pops
-        jaw[i] = jaw[i - 1] + np.clip(jaw[i] - jaw[i - 1], -0.16, 0.2)
+        jaw[i] = jaw[i - 1] + np.clip(jaw[i] - jaw[i - 1], -0.3, 0.38)
     env = np.interp(tf, t_an, uniform_filter1d(loud, 50), left=0, right=0)   # 0.5 s energy for body motion
     return env.round(3).tolist(), jaw.round(3).tolist(), n
 

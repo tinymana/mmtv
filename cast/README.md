@@ -14,7 +14,7 @@ The loudest voice on AIM TV and the first face viewers see every morning. Dee De
 
 - **Comedy:** sarcastic asides and eye-rolls between bursts of over-the-top hype.
 - **Loves:** pop, dance, R&B, hip-hop, and anything with a key change.
-- **Voice:** bright, raspy, rapid-fire Brooklyn energy.
+- **Voice:** bright, raspy, rapid-fire Brooklyn energy. ElevenLabs voice `UiKJTGaKA864UDh0Ua0v`.
 
 ### Skip Static — late-night VJ
 **Hosts:** Left Field, Midnight AIM
@@ -24,7 +24,7 @@ Skip has heard every band "before they were felt" and will tell you so. He runs 
 
 - **Comedy:** bone-dry deadpan, obscure references, enthusiasm he tries to hide.
 - **Loves:** alternative, indie, synthwave, ambient.
-- **Voice:** slow, dry, slightly nasal.
+- **Voice:** slow, dry, slightly nasal. ElevenLabs voice `6rvla4w14fNTmjj69St9`.
 
 ### DJ Lint — host of The Boom Box
 **Hosts:** The Boom Box
@@ -34,7 +34,7 @@ Smooth, confident and old-school to the core. DJ Lint works the decks like a pro
 
 - **Comedy:** cool one-liners, record-scratch punchlines, the vinyl-versus-cassette feud.
 - **Loves:** hip-hop, rap, funk, R&B.
-- **Voice:** deep, smooth radio baritone.
+- **Voice:** deep, smooth radio baritone. ElevenLabs voice `i1PJYNDfLRGugFbsCkAI`.
 
 ## Artists
 
@@ -45,6 +45,18 @@ Smooth, confident and old-school to the core. DJ Lint works the decks like a pro
 A glam-rock diva with a stadium-sized ego and a tiny bladder. Roxie fronts The Seam Rippers and believes every room she walks into is an arena. Her debut single, **"Stuffing Comes Out,"** opens AIM TV's first World Premiere.
 
 - **Sound:** gravelly, powerful rock belter; big chorus hooks; 80s arena glam with modern punch.
+- **Speaking voice:** theatrical, gravelly diva. ElevenLabs voice `PoE15vJCqrznojSgzOMg`.
+
+## Voices
+
+All four were designed in ElevenLabs (December 15, 2026) from these test lines:
+
+| Character | Test line |
+| --- | --- |
+| Dee Dee Decibel | Good morning, felt fans! It's Dee Dee Decibel, and if you're not dancing yet, I'm taking it personally. |
+| Skip Static | It's Midnight AIM. I'm Skip Static. This next band is great. You've never heard of them. That's fine. |
+| DJ Lint | You're locked into The Boom Box. DJ Lint on the decks. Vinyl only, baby. Sorry, Skip. Let's get it, y'all. |
+| Roxie Riot | Hello, AIM TV! Roxie Riot is in the building, and the building should feel honored. Make some noise! |
 
 ## Running storylines
 

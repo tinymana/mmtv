@@ -1,6 +1,6 @@
 # Midnight AIM: the overnight music show
 
-Plays every song that's been made, shuffled, forever. Five 3D worlds follow the music, titles come up in the lower third, and a VJ pops up every two or three songs to introduce one.
+Plays every song that's been made, shuffled, forever. The first 90 minutes mix in the lively kinds, then it winds down to the calm ones. Five 3D worlds follow the music, titles come up in the lower third, and a VJ pops up every two or three songs to introduce one.
 
 | File | What it does |
 | --- | --- |

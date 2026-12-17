@@ -345,7 +345,7 @@ export class Drift {
 
 // which places suit which kind of song
 export const SUITS = {
-  'Lo-fi': ['wax', 'drift'], 'Synthwave': ['chute', 'tellies'], 'Pop punk': ['fuzz', 'tellies'], 'Hip-hop': ['wax', 'tellies'], 'Disco pop': ['tellies', 'fuzz'], 'Slow jam': ['wax', 'drift'],
+  'Lo-fi': ['wax', 'drift', 'fuzz', 'tellies'], 'Chill house': ['drift', 'chute', 'tellies', 'wax', 'fuzz'], 'Synthwave': ['chute', 'tellies'], 'Pop punk': ['fuzz', 'tellies'], 'Hip-hop': ['wax', 'tellies'], 'Disco pop': ['tellies', 'fuzz'], 'Slow jam': ['wax', 'drift'],
   'Dream pop': ['drift', 'fuzz'], 'Country': ['drift', 'wax'], 'House': ['chute', 'fuzz'], 'Ambient': ['drift'], 'Indie pop': ['fuzz', 'wax'], 'Jazz lounge': ['wax'], 'Hard rock': ['tellies', 'chute'], 'Eurodance': ['chute', 'fuzz'],
   'Funk': ['fuzz', 'wax'], 'Folk': ['drift'], 'Torch song': ['drift', 'wax'], 'Trance': ['chute'], 'Surf rock': ['fuzz', 'tellies'], 'Soul': ['wax', 'tellies']
 }

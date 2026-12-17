@@ -73,11 +73,14 @@ async function refresh() {
   try { const r = await fetch('playlist.json', { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j.songs?.length) { list = j.songs; opens = j.opens || {} } } } catch (e) {}
   return list.length
 }
-function next() {                                  // nothing twice until most of the list has played, and never the same band twice in a row
-  const gap = Math.floor(list.length * 0.7), last = heardLately.at(-1); heardLately = heardLately.slice(-60)
-  const recent = gap ? heardLately.slice(-gap).map(s => s.id) : []
-  let pool = list.filter(s => !recent.includes(s.id)); if (!pool.length) pool = list
-  const fresh = pool.filter(s => !last || s.artist !== last.artist); const s = any(fresh.length ? fresh : pool); heardLately.push(s); return s
+// The night starts lively and settles down: after the first hour and a half, only the calm kinds play.
+const LIVELY = ['Pop punk', 'Hard rock', 'Eurodance', 'Trance', 'Surf rock', 'Funk', 'Disco pop', 'Hip-hop', 'Indie pop'], began = Date.now()
+function next(minutes = (Date.now() - began) / 6e4) {     // nothing twice until nearly everything has played, and never the same band twice in a row
+  heardLately = heardLately.slice(-400)
+  const last = heardLately.at(-1), recent = new Set(heardLately.slice(-Math.max(0, list.length - 4)).map(s => s.id)), some = (a, f) => { const b = a.filter(f); return b.length ? b : a }
+  let pool = some(list, s => !recent.has(s.id))
+  if (minutes > 90) pool = some(pool, s => !LIVELY.includes(s.kind)); else if (Math.random() < 0.45) pool = some(pool, s => LIVELY.includes(s.kind))
+  const s = any(some(pool, s => !last || s.artist !== last.artist)); heardLately.push(s); return s
 }
 let lastPal = -1
 function place(song) {

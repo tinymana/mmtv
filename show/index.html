@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIM TV: Midnight AIM</title><link rel="icon" href="../brand/aimtv-logo-600.png">
+<script type="importmap">{"imports":{"three":"../studio/vendor/three/build/three.module.min.js","three/addons/":"../studio/vendor/three/examples/jsm/"}}</script>
+<style>
+@font-face{font-family:Bungee;src:url(fonts/bungee.woff2)}
+@font-face{font-family:Marker;src:url(fonts/marker.woff2)}
+@font-face{font-family:BC;font-style:italic;font-weight:600;src:url(fonts/barlow-condensed-latin-600-italic.woff2)}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0c0218;overflow:hidden}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;margin:-540px 0 0 -960px;transform-origin:50% 50%;overflow:hidden;color:#fff;--a:#ff1fa8;--b:#00e5ff;--c:#ffe600;--n:#160530}
+#world{position:absolute;inset:0;width:100%;height:100%;display:block}
+#bug{position:absolute;right:54px;top:40px;width:210px;filter:drop-shadow(0 4px 10px #0008)}
+/* song titles */
+#song{position:absolute;left:96px;bottom:92px;width:1300px;visibility:hidden}
+#song.on{visibility:visible}
+#song>div{width:max-content;transition:transform .55s cubic-bezier(.2,1.1,.3,1),opacity .25s;opacity:0}
+#song .band{position:relative;margin-left:26px;padding:6px 46px 10px 34px;font:62px/1.15 Marker,cursive;color:#14041f;transform:translateX(-340px) rotate(-5deg);z-index:2}
+#song .band svg{position:absolute;inset:-6px -16px -8px -18px;width:calc(100% + 34px);height:calc(100% + 14px);z-index:-1;fill:var(--c)}
+#song .title{font:88px/1 Bungee,sans-serif;background:#0c0218;padding:24px 46px 20px 40px;margin-top:-10px;box-shadow:12px 12px 0 var(--a),inset 12px 0 0 var(--b);transform:translateX(-420px);white-space:nowrap}
+#song .from{margin:24px 0 0 14px;font:italic 600 37px/1 BC,"Arial Narrow",sans-serif;background:#fff;color:#14041f;padding:9px 18px 11px 14px;transform:translateX(-300px)}
+#song.in>div{opacity:1}#song.in .band{transform:rotate(-2.5deg)}#song.in .title{transform:none;transition-delay:.1s}#song.in .from{transform:none;transition-delay:.22s}
+/* the VJ */
+#pop{position:absolute;right:110px;bottom:0;width:900px;height:1000px;visibility:hidden}#pop.on{visibility:visible}
+#pop canvas{position:absolute;inset:0;width:100%;height:100%}
+#pop .burst{position:absolute;left:50px;top:150px;width:800px;height:800px;transform:scale(0) rotate(-50deg);transition:transform .5s cubic-bezier(.3,1.5,.5,1)}
+#pop.in .burst{transform:none}#pop.bye .burst{transition:transform .35s ease-in .12s;transform:scale(0) rotate(40deg)}
+#who{position:absolute;right:150px;bottom:70px;visibility:hidden;text-align:right}#who.on{visibility:visible}
+#who div{width:max-content;margin-left:auto;opacity:0;transform:translateY(90px);transition:transform .45s cubic-bezier(.2,1.2,.3,1),opacity .2s}
+#who .n{font:60px/1 Bungee,sans-serif;background:var(--a);color:#fff;padding:18px 30px 14px;box-shadow:10px 10px 0 #0c0218;text-shadow:3px 3px 0 #0c0218}#who .s{font:44px/1 Marker,cursive;color:#14041f;background:var(--c);padding:8px 22px 10px;margin:-4px -18px 0 auto;rotate:-2deg}
+#who.in div{opacity:1;transform:none}#who.in .s{transition-delay:.1s}
+/* the wipe between worlds: the logo's dotted triangle, rushing past */
+#wipe{position:absolute;inset:0;visibility:hidden}#wipe i{position:absolute;top:-30%;height:160%;width:150%;left:0;clip-path:polygon(24% 0,100% 0,76% 100%,0 100%);transform:translateX(-120%)}
+#wipe i:nth-child(1){background:var(--a)}#wipe i:nth-child(3){background:var(--c)}
+#wipe i:nth-child(2){background:radial-gradient(circle,#0c0218 30%,#0000 32%) 0 0/56px 56px,radial-gradient(circle,#0c0218 30%,#0000 32%) 28px 28px/56px 56px,var(--b)}
+#tap{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:30px;background:#160530e6;z-index:9;border:0;color:#fff;cursor:pointer;font:54px/1.1 Bungee,sans-serif}#tap img{width:620px}
+[hidden]{display:none!important}
+</style></head><body>
+<div id="stage">
+  <canvas id="world"></canvas>
+  <img id="bug" src="../brand/aimtv-logo-600.png" alt="AIM TV">
+  <div id="song"><div class="band"><svg viewBox="0 0 400 80" preserveAspectRatio="none"><path d="M6 22 20 8l30 3 60-6 90 4 80-6 70 5 32 1 8 9-5 7 4 10-7 9 5 12-10 13-34 2-60-3-82 7-88-5-74 5-24-4-15-1 6-9-9-6 4-11-8-8 5-9z"/></svg><span></span></div><div class="title"></div><div class="from"></div></div>
+  <div id="pop"><svg class="burst" viewBox="-100 -100 200 200"><path fill="var(--a)" d="M0 96-98-70 98-76z"/><path fill="var(--b)" d="M2 78-80-60 82-65z"/><path fill="var(--c)" d="M2 52-58-48 58-52z"/></svg><canvas id="vj"></canvas></div>
+  <div id="who"><div class="n"></div><div class="s">Midnight AIM</div></div>
+  <div id="wipe"><i></i><i></i><i></i></div>
+  <button id="tap" hidden><img src="../brand/aimtv-logo-600.png" alt="AIM TV">Click to turn it on</button>
+</div>
+<script type="module" src="app.js"></script>
+</body></html>

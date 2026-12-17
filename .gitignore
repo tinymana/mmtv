@@ -25,3 +25,6 @@ Thumbs.db
 
 # Studio-ready puppets are small (3-6 MB) and the studio loads them from the repo
 !assets/puppets/*.glb
+
+# The VJ voice samples the overnight show needs
+!show/voices/*

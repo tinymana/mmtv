@@ -77,12 +77,14 @@ async function refresh() {
 }
 // The night starts lively and settles down: after the first hour and a half, only the calm kinds play.
 const LIVELY = ['Pop punk', 'Hard rock', 'Eurodance', 'Trance', 'Surf rock', 'Funk', 'Disco pop', 'Hip-hop', 'Indie pop'], began = Date.now()
-function next(minutes = (Date.now() - began) / 6e4) {     // nothing twice until nearly everything has played, and never the same band twice in a row
+function next(minutes = (Date.now() - began) / 6e4) {     // nothing comes back for at least a night and a half, the longest unheard go first, and the order is never the same twice
   heardLately = heardLately.slice(-400)
-  const last = heardLately.at(-1), here = new Set(list.map(s => s.id)), recent = new Set(heardLately.filter(s => here.has(s.id)).slice(-Math.max(0, list.length - 4)).map(s => s.id)), some = (a, f) => { const b = a.filter(f); return b.length ? b : a }
+  const last = heardLately.at(-1), here = new Set(list.map(s => s.id)), recent = new Set(heardLately.filter(s => here.has(s.id)).slice(-Math.floor(list.length * 0.6)).map(s => s.id)), some = (a, f) => { const b = a.filter(f); return b.length ? b : a }
+  const ago = new Map(heardLately.map((s, i) => [s.id, i]))
   let pool = some(list, s => !recent.has(s.id))
-  if (minutes > 90) pool = some(pool, s => !LIVELY.includes(s.kind)); else if (Math.random() < 0.45) pool = some(pool, s => LIVELY.includes(s.kind))
-  const s = any(some(pool, s => !last || s.artist !== last.artist)); heardLately.push({ id: s.id, artist: s.artist, title: s.title }); try { localStorage.setItem('aim-heard', JSON.stringify(heardLately.slice(-400))) } catch {}
+  if (minutes > 90) pool = some(pool, s => !LIVELY.includes(s.kind)); else if (Math.random() < 0.6) pool = some(pool, s => LIVELY.includes(s.kind))
+  pool = some(pool, s => !last || s.artist !== last.artist).sort((a, b) => (ago.get(a.id) ?? -1) - (ago.get(b.id) ?? -1))
+  const s = any(pool.slice(0, Math.max(3, pool.filter(s => !ago.has(s.id)).length, Math.ceil(pool.length / 2)))); heardLately.push({ id: s.id, artist: s.artist, title: s.title }); try { localStorage.setItem('aim-heard', JSON.stringify(heardLately.slice(-400))) } catch {}
   return s
 }
 let lastPal = -1

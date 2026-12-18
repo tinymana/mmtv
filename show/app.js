@@ -69,6 +69,8 @@ async function speak(id, url, bed, almost) {       // bed() starts soft music ne
 
 // ---------------------------------------------------------------- running the show
 let list = [], opens = {}, heardLately = []
+// What has played is remembered from one night to the next, so the whole collection goes round before anything comes back.
+try { heardLately = JSON.parse(localStorage.getItem('aim-heard') || '[]').filter(s => s?.id) } catch {}
 async function refresh() {
   try { const r = await fetch('playlist.json', { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j.songs?.length) { list = j.songs; opens = j.opens || {} } } } catch (e) {}
   return list.length
@@ -77,10 +79,11 @@ async function refresh() {
 const LIVELY = ['Pop punk', 'Hard rock', 'Eurodance', 'Trance', 'Surf rock', 'Funk', 'Disco pop', 'Hip-hop', 'Indie pop'], began = Date.now()
 function next(minutes = (Date.now() - began) / 6e4) {     // nothing twice until nearly everything has played, and never the same band twice in a row
   heardLately = heardLately.slice(-400)
-  const last = heardLately.at(-1), recent = new Set(heardLately.slice(-Math.max(0, list.length - 4)).map(s => s.id)), some = (a, f) => { const b = a.filter(f); return b.length ? b : a }
+  const last = heardLately.at(-1), here = new Set(list.map(s => s.id)), recent = new Set(heardLately.filter(s => here.has(s.id)).slice(-Math.max(0, list.length - 4)).map(s => s.id)), some = (a, f) => { const b = a.filter(f); return b.length ? b : a }
   let pool = some(list, s => !recent.has(s.id))
   if (minutes > 90) pool = some(pool, s => !LIVELY.includes(s.kind)); else if (Math.random() < 0.45) pool = some(pool, s => LIVELY.includes(s.kind))
-  const s = any(some(pool, s => !last || s.artist !== last.artist)); heardLately.push(s); return s
+  const s = any(some(pool, s => !last || s.artist !== last.artist)); heardLately.push({ id: s.id, artist: s.artist, title: s.title }); try { localStorage.setItem('aim-heard', JSON.stringify(heardLately.slice(-400))) } catch {}
+  return s
 }
 let lastPal = -1
 function place(song) {

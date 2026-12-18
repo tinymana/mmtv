@@ -13,6 +13,8 @@ Plays every song that's been made, shuffled, forever. The first 90 minutes mix i
 
 The bands are invented. The AIM TV characters are the VJs, never the artists.
 
+**The collection** is 225 songs, about 14 hours, so it takes more than two nights to come round. What has played is remembered from night to night. Each quarter about 50 songs carry over and about 175 new ones replace the rest: take the old ones out of `songs.json` and they stop playing, though their files stay on the PC.
+
 **Add songs:** add them to `songs.json` with a new `id`, run `python show/build.py`, commit and push. The TPN Control Center picks them up within half an hour and offers to make them.
 
 **Look at it without any songs:** serve this repository and open `show/?demo`. Add `&world=fuzz` (or `tellies`, `chute`, `wax`, `drift`) to stay in one place.
